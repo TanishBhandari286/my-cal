@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+sqlalchemy[asyncio]
+asyncpg
+alembic
+pydantic
+pydantic-settings
+python-dotenv
+openai
+fastapi-mail
+python-multipart
+python-dateutil
+pytz
+icalendar
+apscheduler
