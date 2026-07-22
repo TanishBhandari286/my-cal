@@ -4,7 +4,7 @@ import { useState, FormEvent, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Loader2, Eye, EyeOff, Sparkles, Shield, Zap } from "lucide-react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
 const features = [
   { icon: Sparkles, label: "AI-Powered Scheduling", desc: "Natural language event creation" },

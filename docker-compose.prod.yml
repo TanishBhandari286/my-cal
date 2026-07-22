@@ -43,12 +43,17 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.prod
       args:
-        NEXT_PUBLIC_API_URL: 
+        NEXT_PUBLIC_API_URL: ""
     ports:
       - "3006:3006"
     restart: unless-stopped
     depends_on:
       - backend
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3006/',r=>{process.exit(r.statusCode===200?0:1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
 volumes:
   calendar_pgdata:
