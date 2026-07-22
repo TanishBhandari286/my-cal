@@ -43,7 +43,9 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.prod
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://cal.tanish.cloud/api}
+        NEXT_PUBLIC_API_URL: 
+    ports:
+      - "3006:3006"
     restart: unless-stopped
     depends_on:
       - backend

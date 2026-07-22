@@ -1,4 +1,4 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
 export async function login(username: string, password: string): Promise<void> {
   const res = await fetch(`${API_URL}/api/auth/login`, {
