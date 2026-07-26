@@ -41,6 +41,7 @@ services:
       FRONTEND_URL: ${FRONTEND_URL}
     networks:
       - cal-internal
+      - proxy
     command: uvicorn main:app --host 0.0.0.0 --port 8000
 
   frontend:
@@ -56,7 +57,7 @@ services:
       - cal-internal
       - proxy
     healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://0.0.0.0:3006/',r=>{process.exit(r.statusCode===200?0:1)})"]
+      test: ["CMD", "node", "-e", "require('http').get('http://0.0.0.0:3006/',r=>{process.exit(r.statusCode<400?0:1)})"]
       interval: 10s
       timeout: 5s
       retries: 3

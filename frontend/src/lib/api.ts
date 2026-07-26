@@ -31,7 +31,7 @@ export async function getEvents(startDate?: string, endDate?: string): Promise<E
   const params: Record<string, string> = {};
   if (startDate) params.start_date = startDate;
   if (endDate) params.end_date = endDate;
-  const { data } = await client.get<Event[]>("/api/events", { params });
+  const { data } = await client.get<Event[]>("/api/events/", { params });
   return data;
 }
 
@@ -48,7 +48,7 @@ export async function getEvent(id: string): Promise<Event> {
 }
 
 export async function createEvent(eventData: EventCreateData): Promise<Event> {
-  const { data } = await client.post<Event>("/api/events", eventData);
+  const { data } = await client.post<Event>("/api/events/", eventData);
   return data;
 }
 
@@ -67,7 +67,7 @@ export async function deleteEvent(id: string): Promise<void> {
 }
 
 export async function getContacts(): Promise<Contact[]> {
-  const { data } = await client.get<Contact[]>("/api/contacts");
+  const { data } = await client.get<Contact[]>("/api/contacts/");
   return data;
 }
 
@@ -77,7 +77,7 @@ export async function getContact(id: string): Promise<Contact> {
 }
 
 export async function createContact(contactData: ContactCreateData): Promise<Contact> {
-  const { data } = await client.post<Contact>("/api/contacts", contactData);
+  const { data } = await client.post<Contact>("/api/contacts/", contactData);
   return data;
 }
 
@@ -103,7 +103,7 @@ export interface AIQueryResult {
 }
 
 export async function queryAI(message: string): Promise<AIQueryResult> {
-  const { data } = await client.post<{ answer: string; actions: AIAction[] }>("/api/ai/query", { message });
+  const { data } = await client.post<{ answer: string; actions: AIAction[] }>("/api/ai/query/", { message });
   return { answer: data.answer, actions: data.actions || [] };
 }
 
@@ -121,12 +121,12 @@ export interface ParsedEventResult {
 }
 
 export async function parseNaturalEvent(text: string): Promise<ParsedEventResult> {
-  const { data } = await client.post<ParsedEventResult>("/api/events/parse-natural", { text });
+  const { data } = await client.post<ParsedEventResult>("/api/events/parse-natural/", { text });
   return data;
 }
 
 export async function sendDigestNow(): Promise<{ status: string; events_count: number }> {
-  const { data } = await client.post<{ status: string; events_count: number }>("/api/digest/send-now");
+  const { data } = await client.post<{ status: string; events_count: number }>("/api/digest/send-now/");
   return data;
 }
 
