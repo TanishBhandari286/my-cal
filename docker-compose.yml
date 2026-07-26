@@ -1,0 +1,71 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: calendar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    networks:
+      - cal-internal
+    volumes:
+      - calendar_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    image: calendar-backend:latest
+    container_name: calendar-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      EMAIL_FROM: ${EMAIL_FROM}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      DIGEST_EMAIL: ${DIGEST_EMAIL}
+      PASETO_SECRET_KEY: ${PASETO_SECRET_KEY}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN}
+      SECURE_COOKIES: ${SECURE_COOKIES}
+      FRONTEND_URL: ${FRONTEND_URL}
+    networks:
+      - cal-internal
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+
+  frontend:
+    image: calendar-frontend:latest
+    container_name: calendar-frontend
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - HOSTNAME=0.0.0.0
+    depends_on:
+      - backend
+    networks:
+      - cal-internal
+      - proxy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://0.0.0.0:3006/',r=>{process.exit(r.statusCode===200?0:1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+networks:
+  cal-internal:
+    name: cal-internal
+  proxy:
+    external: true
+
+volumes:
+  calendar_pgdata:
