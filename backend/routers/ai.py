@@ -10,6 +10,7 @@ from database import get_db
 from models import Contact, Event
 from schemas import AIAction, AIQuery, AIResponse
 from services.ai_service import query_calendar
+from services.email_service import send_event_email
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -42,22 +43,57 @@ async def ai_query(body: AIQuery, db: AsyncSession = Depends(get_db)):
 
         try:
             if name == "create_event":
+                # Resolve contacts if provided
+                event_contacts = []
+                contact_ids = args.get("contact_ids", [])
+                if contact_ids:
+                    try:
+                        from uuid import UUID as _UUID
+                        uuids = [_UUID(cid) for cid in contact_ids]
+                    except (ValueError, TypeError):
+                        uuids = []
+                    if uuids:
+                        contacts_result = await db.execute(select(Contact).where(Contact.id.in_(uuids)))
+                        event_contacts = contacts_result.scalars().all()
+
                 new_event = Event(
                     title=args["title"],
                     start_time=_parse_dt(args["start_time"]),
                     end_time=_parse_dt(args["end_time"]),
                     description=args.get("description"),
                     location=args.get("location"),
+                    meet_link=args.get("meet_link"),
                     color=args.get("color", "#6366f1"),
+                    contacts=event_contacts,
                 )
                 db.add(new_event)
                 await db.flush()  # get the id
-                actions.append(AIAction(
-                    action="created",
-                    event_id=str(new_event.id),
-                    event_title=new_event.title,
-                    message=f"Created '{new_event.title}'",
-                ))
+
+                # Send email notifications to contacts
+                if event_contacts:
+                    for contact in event_contacts:
+                        send_event_email(
+                            to_email=contact.email,
+                            to_name=contact.name,
+                            title=new_event.title,
+                            start_time=new_event.start_time,
+                            end_time=new_event.end_time,
+                            description=new_event.description,
+                            meet_link=new_event.meet_link,
+                        )
+                    actions.append(AIAction(
+                        action="created",
+                        event_id=str(new_event.id),
+                        event_title=new_event.title,
+                        message=f"Created '{new_event.title}' and invited {', '.join(c.name for c in event_contacts)}",
+                    ))
+                else:
+                    actions.append(AIAction(
+                        action="created",
+                        event_id=str(new_event.id),
+                        event_title=new_event.title,
+                        message=f"Created '{new_event.title}'",
+                    ))
 
             elif name == "update_event":
                 event_id = args.get("event_id")

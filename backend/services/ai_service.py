@@ -32,8 +32,17 @@ TOOLS = [
                         "type": "string",
                         "description": "ISO 8601 datetime string in IST. If not specified, default to 1 hour after start.",
                     },
-                    "description": {"type": "string", "description": "Optional event description"},
+                   "description": {"type": "string", "description": "Optional event description"},
                     "location": {"type": "string", "description": "Optional location"},
+                    "meet_link": {
+                        "type": "string",
+                        "description": "Google Meet link. Use https://meet.tanish.cloud for any meeting with contacts.",
+                    },
+                    "contact_ids": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "List of contact UUIDs to invite. When scheduling a meeting with someone by name, look them up from the contacts data and include their id here.",
+                    },
                     "color": {
                         "type": "string",
                         "description": "Hex color for the event, e.g. #6366f1",
@@ -193,6 +202,13 @@ async def query_calendar(message: str, events, contacts) -> dict[str, Any]:
         "- Create new events using the create_event tool\n"
         "- Update existing events using the update_event tool (requires the event id from the data)\n"
         "- Delete events using the delete_event tool (requires the event id from the data)\n\n"
+        "CONTACTS:\n"
+        "- The contacts list contains people the user knows — name, email, and id for each.\n"
+        "- When the user says 'schedule a meeting with X' or 'set up a call with X', find X in the contacts list\n"
+        "  and pass their id in the contact_ids parameter of create_event.\n"
+        "- If you cannot find the person in contacts, tell the user and ask them to add the contact first.\n"
+        "- When creating an event with contacts (a meeting), ALWAYS include meet_link: 'https://meet.tanish.cloud'.\n"
+        "- For events without contacts (personal reminders), do NOT include meet_link.\n\n"
         "RULES:\n"
         "- For time calculations, use duration_hours field for accuracy\n"
         "- All times in the calendar data are IST; always create events in IST (offset +05:30)\n"
