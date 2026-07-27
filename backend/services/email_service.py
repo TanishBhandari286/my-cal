@@ -13,7 +13,7 @@ IST = pytz.timezone("Asia/Kolkata")
 # ---------------------------------------------------------------------------
 # Banner image – embedded as base64 so no external CDN is needed
 # ---------------------------------------------------------------------------
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 _BANNER_PATH = _REPO_ROOT / "email_photo.jpeg"
 
 def _get_banner_src() -> str:
