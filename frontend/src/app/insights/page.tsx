@@ -271,7 +271,8 @@ export default function InsightsPage() {
 
   if (!data) return null;
 
-  const score = data.productivity_score;
+  const dailyScore = data.daily_productivity_score;
+  const weeklyScore = data.weekly_productivity_score;
 
   return (
     <div className="min-h-screen px-6 py-8 max-w-6xl mx-auto" style={{ background: "#000" }}>
@@ -299,16 +300,28 @@ export default function InsightsPage() {
         className="rounded-2xl p-8 mb-6 flex items-center justify-around flex-wrap gap-8"
         style={{ background: "#0a0a0a", border: "1px solid #1a1a1a" }}
       >
-        {/* Productivity Score */}
+        {/* Daily Productivity Score */}
         <Ring
-          value={score} max={100} size={140} stroke={12}
-          color="#6366f1" label="Productivity Score"
-          sublabel={`${score}/100`}
+          value={dailyScore} max={100} size={140} stroke={12}
+          color="#34d399" label="Daily Score"
+          sublabel={`${data.productive_today_min} min productive today`}
         >
           <span className="text-3xl font-bold" style={{ color: "#fff", fontFamily: "'Outfit',sans-serif" }}>
-            {score}
+            {dailyScore}
           </span>
           <span className="text-xs" style={{ color: "#555" }}>/ 100</span>
+        </Ring>
+
+        {/* Weekly Productivity Score */}
+        <Ring
+          value={weeklyScore} max={Math.max(weeklyScore, 100)} size={140} stroke={12}
+          color="#6366f1" label="Weekly Score"
+          sublabel={`${data.productive_week_min} min productive`}
+        >
+          <span className="text-3xl font-bold" style={{ color: "#fff", fontFamily: "'Outfit',sans-serif" }}>
+            {weeklyScore}
+          </span>
+          <span className="text-xs" style={{ color: "#555" }}>pts</span>
         </Ring>
 
         {/* This week hours */}
@@ -365,8 +378,8 @@ export default function InsightsPage() {
           sub="historically" color="#fb923c"
         />
         <StatCard
-          icon={Zap} label="Peak Hour" value={data.peak_hour}
-          sub="most events start here" color="#a78bfa"
+          icon={Zap} label="Productive Events" value={data.productive_this_week}
+          sub={`${data.productive_all_time} all-time`} color="#a78bfa"
         />
       </div>
 

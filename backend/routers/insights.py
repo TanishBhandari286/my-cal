@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/insights", tags=["insights"])
 IST = pytz.timezone("Asia/Kolkata")
 
 
+@router.get("")
 @router.get("/")
 async def get_insights(db: AsyncSession = Depends(get_db)):
     """Return productivity and calendar analytics for the insights page."""
@@ -118,12 +119,25 @@ async def get_insights(db: AsyncSession = Depends(get_db)):
     non_zero = [w for w in weekly_hours if w > 0]
     avg_weekly_hours = round(sum(non_zero) / len(non_zero), 1) if non_zero else 0
 
-    # ── Productivity score (0–100) ─────────────────────────
-    # Based on: hours this week vs avg, capped at 100
-    if avg_weekly_hours > 0:
-        score = min(int((this_week_hours / avg_weekly_hours) * 70), 100)
-    else:
-        score = min(int(this_week_hours * 10), 100)
+    # ── Helper: productive events only ─────────────────────
+    def is_productive(ev):
+        return "#productive" in (ev.title or "").lower()
+
+    # ── Productivity scoring ───────────────────────────────
+    # Duration-based: 60 min = 10%, 30 min = 5%
+    # Daily score capped at 100, weekly score uncapped
+    def prod_score(total_minutes):
+        return round((total_minutes / 60) * 10, 1)
+
+    productive_today = [ev for ev in today_events if is_productive(ev)]
+    productive_today_min = sum(duration_h(ev) * 60 for ev in productive_today)
+    daily_score = min(prod_score(productive_today_min), 100)
+
+    productive_this_week = [ev for ev in this_week_events if is_productive(ev)]
+    productive_week_min = sum(duration_h(ev) * 60 for ev in productive_this_week)
+    weekly_score = prod_score(productive_week_min)
+
+    productive_all_time = len([ev for ev in events if is_productive(ev)])
 
     return {
         "this_week": {
@@ -139,7 +153,12 @@ async def get_insights(db: AsyncSession = Depends(get_db)):
             "events": total_events,
             "hours": round(total_hours, 1),
         },
-        "productivity_score": score,
+        "daily_productivity_score": daily_score,
+        "weekly_productivity_score": weekly_score,
+        "productive_today_min": round(productive_today_min),
+        "productive_week_min": round(productive_week_min),
+        "productive_this_week": len(productive_this_week),
+        "productive_all_time": productive_all_time,
         "avg_weekly_hours": avg_weekly_hours,
         "busiest_day": busiest_day,
         "peak_hour": peak_hour_label,

@@ -200,7 +200,13 @@ async def query_calendar(message: str, events, contacts) -> dict[str, Any]:
         "- If an end time is not specified, default to 1 hour after start\n"
         "- After calling a tool, confirm what you did in a friendly, concise message\n"
         "- If you cannot find an event to update/delete, say so clearly\n"
-        "- Do not hallucinate event ids — only use ids present in the calendar data"
+        "- Do not hallucinate event ids — only use ids present in the calendar data\n"
+        "- If the user says a task is productive or uses words like 'productive', 'work', 'study', "
+        "'learn', 'focus', 'deep work', 'coding', 'project', 'meeting', 'standup', 'planning' — "
+        "append ' #productive' to the event title so it counts toward the productivity score.\n"
+        "- IMPORTANT: Do NOT add #productive for casual/recreational events: exercise, gym, sports, "
+        "social, movie, lunch, brunch, dinner, grocery, party, entertainment, games, relaxation, "
+        "shopping, travel. These are not productive. Only add the tag for work/study/career activities."
     )
 
     openai_client = AsyncOpenAI(api_key=api_key)

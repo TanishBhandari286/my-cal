@@ -134,7 +134,12 @@ export interface InsightsData {
   this_week: { events: number; hours: number };
   today: { events: number; hours: number; upcoming: number };
   all_time: { events: number; hours: number };
-  productivity_score: number;
+  daily_productivity_score: number;
+  weekly_productivity_score: number;
+  productive_today_min: number;
+  productive_week_min: number;
+  productive_this_week: number;
+  productive_all_time: number;
   avg_weekly_hours: number;
   busiest_day: string;
   peak_hour: string;

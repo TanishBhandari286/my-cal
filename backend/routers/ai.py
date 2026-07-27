@@ -14,7 +14,10 @@ from services.ai_service import query_calendar
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
 
+@router.post("", response_model=AIResponse)
+@router.post("/", response_model=AIResponse)
 @router.post("/query", response_model=AIResponse)
+@router.post("/query/", response_model=AIResponse)
 async def ai_query(body: AIQuery, db: AsyncSession = Depends(get_db)):
     # Load all events and contacts for context
     events_result = await db.execute(

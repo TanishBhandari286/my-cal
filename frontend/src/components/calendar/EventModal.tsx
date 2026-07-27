@@ -303,6 +303,24 @@ export default function EventModal({
           </button>
         </div>
 
+        {/* ── Productive hint ── */}
+        {!title.toLowerCase().includes("#productive") && (
+          <div
+            className="mx-6 mt-3 px-3 py-1.5 rounded-lg text-xs"
+            style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.15)", color: "#818cf8" }}
+          >
+            💡 Add <strong>#productive</strong> to the title to track it in your productivity score
+          </div>
+        )}
+        {title.toLowerCase().includes("#productive") && (
+          <div
+            className="mx-6 mt-3 px-3 py-1.5 rounded-lg text-xs"
+            style={{ background: "rgba(52,211,153,0.06)", border: "1px solid rgba(52,211,153,0.15)", color: "#34d399" }}
+          >
+            ✅ This event counts toward your productivity score
+          </div>
+        )}
+
         {/* ── Unresolved names warning ── */}
         {unresolvedNames.length > 0 && (
           <div
