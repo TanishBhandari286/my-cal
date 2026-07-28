@@ -79,17 +79,17 @@ def send_event_email(
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
 </head>
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:48px 0;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:24px 0;">
     <tr>
-      <td align="center" style="padding:0 16px;">
-        <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e0e0e0;border-radius:6px;">
+      <td style="padding:0 24px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e0e0e0;border-radius:6px;">
 
           <tr>
             <td style="padding:0;line-height:0;font-size:0;">
               <img src="https://storage.googleapis.com/tanish-email-assets/banner.jpeg"
                    alt="Tanish Bhandari"
-                   width="480"
-                   style="display:block;width:100%;max-width:480px;height:auto;border-radius:6px 6px 0 0;" />
+                   width="100%"
+                   style="display:block;width:100%;height:auto;border-radius:6px 6px 0 0;" />
             </td>
           </tr>
 
@@ -132,7 +132,7 @@ def send_event_email(
 
         </table>
 
-        <table role="presentation" width="480" cellpadding="0" cellspacing="0">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
           <tr>
             <td style="padding:16px 0 0 0;text-align:center;">
               <p style="margin:0;font-size:11px;color:#999999;">
