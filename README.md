@@ -39,14 +39,21 @@ docker compose exec backend alembic revision --autogenerate -m "description"
 | SMTP_USER | Gmail address for sending emails |
 | SMTP_PASSWORD | Gmail app password |
 | EMAIL_FROM | From address for outgoing emails |
-| OPENAI_API_KEY | OpenAI API key for AI queries |
-| DIGEST_EMAIL | Email to receive weekly digests |
 | PASETO_SECRET_KEY | 32-byte hex key — generate with `openssl rand -hex 32` |
-| ADMIN_USERNAME | Login username |
-| ADMIN_PASSWORD | Login password |
+| ENCRYPTION_KEY | Fernet key used to encrypt each user's BYOK OpenAI key at rest — generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
 | COOKIE_DOMAIN | Cookie domain (localhost for dev) |
 | SECURE_COOKIES | Set to true for HTTPS, false for local HTTP dev |
 | FRONTEND_URL | Frontend URL for CORS |
+
+There's no server-wide OpenAI key — each user brings their own (BYOK) after signing up,
+added via the Settings page. Only OpenAI keys are supported today.
+
+## Accounts
+
+Sign up at `/signup` with an email and password (no verification step). The very first
+account ever created automatically inherits any pre-existing events/contacts in the
+database. Forgot-password sends a 6-digit code to the account's email via the configured
+SMTP settings.
 
 ## Deploying to VPS
 
@@ -58,8 +65,7 @@ docker compose exec backend alembic revision --autogenerate -m "description"
 2. Set in .env:
    ```
    PASETO_SECRET_KEY=<output from above>
-   ADMIN_USERNAME=tanish
-   ADMIN_PASSWORD=<strong password>
+   ENCRYPTION_KEY=<python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())">
    COOKIE_DOMAIN=yourdomain.com
    SECURE_COOKIES=true
    FRONTEND_URL=https://yourdomain.com
@@ -98,9 +104,17 @@ server {
 ## API Endpoints
 
 ### Auth
-- `POST /api/auth/login` — Login (username + password), sets session cookie
+- `POST /api/auth/signup` — Create an account (email + password), sets session cookie
+- `POST /api/auth/login` — Login (email + password), sets session cookie
 - `POST /api/auth/logout` — Clears session cookie
 - `GET /api/auth/me` — Returns current user info (refreshes session)
+- `POST /api/auth/forgot-password` — Emails a 6-digit reset code
+- `POST /api/auth/reset-password` — Verifies the code and sets a new password
+
+### Settings
+- `GET /api/settings/api-key` — Whether a BYOK OpenAI key is stored, masked
+- `PUT /api/settings/api-key` — Store/replace the user's OpenAI key
+- `DELETE /api/settings/api-key` — Remove the stored key
 
 ### Health
 - `GET /health` — Service health check

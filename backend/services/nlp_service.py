@@ -1,35 +1,37 @@
 """Natural language event parsing service."""
 
 import json
-import os
 from datetime import datetime
 
 import pytz
 from openai import AsyncOpenAI
 
 from schemas import ParsedEventData
+from services.ai_providers import get_provider
 
 IST = pytz.timezone("Asia/Kolkata")
 
 
-async def parse_event_text(text: str) -> ParsedEventData:
-    """Parse natural language input into structured event data using OpenAI.
+async def parse_event_text(text: str, api_key: str, provider: str = "openai") -> ParsedEventData:
+    """Parse natural language input into structured event data using the user's chosen LLM.
 
     Args:
         text: Natural language event description from the user.
+        api_key: The calling user's own API key (BYOK) for their chosen provider.
+        provider: "openai" or "deepseek".
 
     Returns:
         ParsedEventData with extracted fields.
     """
-    api_key = os.getenv("OPENAI_API_KEY", "")
     if not api_key:
         return ParsedEventData(title=text)
 
+    provider_cfg = get_provider(provider)
     now = datetime.now(IST)
     today_str = now.strftime("%Y-%m-%d")
     time_str = now.strftime("%I:%M %p")
 
-    client = AsyncOpenAI(api_key=api_key)
+    client = AsyncOpenAI(api_key=api_key, base_url=provider_cfg["base_url"], timeout=20.0)
 
     system_prompt = (
         f"You are a calendar event parser. Extract event details from natural language.\n"
@@ -48,7 +50,7 @@ async def parse_event_text(text: str) -> ParsedEventData:
 
     try:
         response = await client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=provider_cfg["model"],
             max_tokens=512,
             messages=[
                 {"role": "system", "content": system_prompt},

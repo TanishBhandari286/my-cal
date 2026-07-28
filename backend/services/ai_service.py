@@ -1,11 +1,12 @@
 import json
-import os
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
 
 import pytz
 from openai import AsyncOpenAI
+
+from services.ai_providers import get_provider
 
 IST = pytz.timezone("Asia/Kolkata")
 
@@ -39,14 +40,18 @@ TOOLS = [
                         "description": "Google Meet link. Use https://meet.tanish.cloud for any meeting with contacts.",
                     },
                     "contact_ids": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "List of contact UUIDs to invite. When scheduling a meeting with someone by name, look them up from the contacts data and include their id here.",
-                    },
-                    "color": {
-                        "type": "string",
-                        "description": "Hex color for the event, e.g. #6366f1",
-                    },
+                         "type": "array",
+                         "items": {"type": "string"},
+                         "description": "List of contact UUIDs to invite. When scheduling a meeting with someone by name, look them up from the contacts data and include their id here.",
+                     },
+                     "email_subject": {
+                         "type": "string",
+                         "description": "Professional email subject line for the invitation. REQUIRED when contact_ids are provided. Write a concise, polished subject that reflects the purpose of the meeting, e.g. 'Kubernetes Deep Dive — Collaborative Study Session'.",
+                     },
+                     "email_body": {
+                         "type": "string",
+                         "description": "Professional email body text for the invitation. REQUIRED when contact_ids are provided. Write 2-3 sentences in polished, professional language describing what the meeting is about, what will be covered, and why it matters. Do NOT include dates, times, or links in this text — those are rendered separately.",
+                     },
                 },
                 "required": ["title", "start_time", "end_time"],
             },
@@ -176,18 +181,32 @@ def build_context(events, contacts) -> str:
 
 # ── Main query function ──────────────────────────────────────────────────────
 
-async def query_calendar(message: str, events, contacts) -> dict[str, Any]:
-    """Query OpenAI with optional function-calling for CRUD operations.
+async def query_calendar(
+    message: str,
+    events,
+    contacts,
+    api_key: str,
+    history: list[dict] | None = None,
+    provider: str = "openai",
+) -> dict[str, Any]:
+    """Query the user's chosen LLM provider with optional function-calling for CRUD operations.
+
+    Args:
+        api_key: The calling user's own API key (BYOK) for their chosen provider.
+        history: Prior turns as [{"role": "user"|"assistant", "content": str}, ...],
+            oldest first, giving the model memory of the conversation so far.
+        provider: "openai" or "deepseek" — selects the API endpoint and model.
 
     Returns:
         dict with keys:
             - answer: str — natural language response
             - tool_calls: list of {name, args} dicts for the router to execute
     """
-    api_key = os.getenv("OPENAI_API_KEY", "")
+    provider_cfg = get_provider(provider)
+
     if not api_key:
         return {
-            "answer": "AI service is not configured. Set OPENAI_API_KEY in .env.",
+            "answer": f"Add your {provider_cfg['label']} API key in Settings to use the AI assistant.",
             "tool_calls": [],
         }
 
@@ -208,7 +227,13 @@ async def query_calendar(message: str, events, contacts) -> dict[str, Any]:
         "  and pass their id in the contact_ids parameter of create_event.\n"
         "- If you cannot find the person in contacts, tell the user and ask them to add the contact first.\n"
         "- When creating an event with contacts (a meeting), ALWAYS include meet_link: 'https://meet.tanish.cloud'.\n"
-        "- For events without contacts (personal reminders), do NOT include meet_link.\n\n"
+        "- For events without contacts (personal reminders), do NOT include meet_link.\n"
+        "- Whenever contact_ids is non-empty, you MUST also write email_subject and email_body yourself, "
+        "tailored to what the user actually asked for. Infer the purpose from the request (e.g. 'an hour of "
+        "kubernetes study with X' implies a focused, collaborative study session on Kubernetes) and write with "
+        "good vocabulary and a professional but warm tone. Never use placeholder or generic text like 'Meeting' "
+        "or 'Let's sync up' — be specific about the topic. Do not restate the date, time, or link in email_body; "
+        "the email template renders those separately.\n\n"
         "RULES:\n"
         "- For time calculations, use duration_hours field for accuracy\n"
         "- All times in the calendar data are IST; always create events in IST (offset +05:30)\n"
@@ -225,21 +250,29 @@ async def query_calendar(message: str, events, contacts) -> dict[str, Any]:
         "shopping, travel. These are not productive. Only add the tag for work/study/career activities."
     )
 
-    openai_client = AsyncOpenAI(api_key=api_key)
+    client = AsyncOpenAI(api_key=api_key, base_url=provider_cfg["base_url"], timeout=20.0)
 
-    response = await openai_client.chat.completions.create(
-        model="gpt-4o-mini",
-        max_tokens=1024,
-        tools=TOOLS,
-        tool_choice="auto",
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {
-                "role": "user",
-                "content": f"Calendar data:\n{context}\n\nUser request: {message}",
-            },
-        ],
-    )
+    messages = [{"role": "system", "content": system_prompt}]
+    messages.extend(history or [])
+    messages.append({
+        "role": "user",
+        "content": f"Calendar data:\n{context}\n\nUser request: {message}",
+    })
+
+    try:
+        response = await client.chat.completions.create(
+            model=provider_cfg["model"],
+            max_tokens=1024,
+            tools=TOOLS,
+            tool_choice="auto",
+            messages=messages,
+        )
+    except Exception as e:
+        print(f"[AI] {provider_cfg['label']} request failed: {e}")
+        return {
+            "answer": f"Couldn't reach {provider_cfg['label']} with your API key — check that it's valid in Settings.",
+            "tool_calls": [],
+        }
 
     choice = response.choices[0]
     answer_text = choice.message.content or ""

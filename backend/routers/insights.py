@@ -7,24 +7,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from auth import get_current_user
 from database import get_db
-from models import Event
+from models import Event, User
 
 router = APIRouter(prefix="/api/insights", tags=["insights"])
 
 IST = pytz.timezone("Asia/Kolkata")
 
 
-@router.get("")
-@router.get("/")
-async def get_insights(db: AsyncSession = Depends(get_db)):
-    """Return productivity and calendar analytics for the insights page."""
-    result = await db.execute(
-        select(Event).options(selectinload(Event.contacts)).order_by(Event.start_time.asc())
-    )
-    events = result.scalars().all()
+def compute_insights(events, now: datetime | None = None) -> dict:
+    """Compute productivity and calendar analytics for a list of events.
 
-    now = datetime.now(IST)
+    Shared by the /api/insights route and the weekly AI digest.
+    """
+    now = now or datetime.now(IST)
     today = now.date()
 
     # ── Week boundaries (Mon–Sun) ──────────────────────────
@@ -167,3 +164,20 @@ async def get_insights(db: AsyncSession = Depends(get_db)):
         "activity_by_hour": activity_by_hour,  # 0–23
         "events_by_month": events_by_month,    # last 6 months
     }
+
+
+@router.get("")
+@router.get("/")
+async def get_insights(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return productivity and calendar analytics for the insights page."""
+    result = await db.execute(
+        select(Event)
+        .options(selectinload(Event.contacts))
+        .where(Event.user_id == current_user.id)
+        .order_by(Event.start_time.asc())
+    )
+    events = result.scalars().all()
+    return compute_insights(events)

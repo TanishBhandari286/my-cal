@@ -12,13 +12,18 @@ import { getEvents } from "../lib/api";
 
 const IST = "Asia/Kolkata";
 
+const AUTH_ROUTES = ["/login", "/signup", "/forgot-password", "/reset-password", "/"];
+function isAuthRoute(pathname: string): boolean {
+  return AUTH_ROUTES.some((p) => (p === "/" ? pathname === "/" : pathname.startsWith(p)));
+}
+
 function NotificationChecker() {
   const pathname = usePathname();
   const notifiedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    // Never run on the login/auth page — would trigger 401 → redirect loop
-    if (pathname === "/login" || pathname === "/") return;
+    // Never run on an auth page — would trigger 401 → redirect loop
+    if (isAuthRoute(pathname)) return;
 
     if (typeof window === "undefined") return;
     if ("Notification" in window && Notification.permission === "default") {
@@ -83,10 +88,8 @@ function NotificationChecker() {
 function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { open } = useSidebar();
-  const isLoginPage = pathname === "/login" || pathname === "/";
-  const isAuthPage = isLoginPage;
 
-  if (isAuthPage) {
+  if (isAuthRoute(pathname)) {
     return <>{children}</>;
   }
 

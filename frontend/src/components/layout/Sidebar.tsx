@@ -1,26 +1,33 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Calendar, Contact, Sparkles, LogOut,
-  ChevronLeft, Menu, BarChart3,
+  ChevronLeft, Menu, BarChart3, Settings,
 } from "lucide-react";
 import { useSidebar } from "./SidebarContext";
-import { logout } from "../../lib/auth";
+import { logout, getMe } from "../../lib/auth";
 
 const navItems = [
-  { href: "/calendar",  label: "Calendar",     icon: Calendar,   color: "#6366f1" },
-  { href: "/contacts",  label: "Contacts",     icon: Contact,    color: "#22d3ee" },
-  { href: "/ai",        label: "AI Assistant", icon: Sparkles,   color: "#a78bfa" },
-  { href: "/insights",  label: "Insights",     icon: BarChart3,  color: "#34d399" },
+  { href: "/calendar",         label: "Calendar",     icon: Calendar,   color: "#6366f1" },
+  { href: "/contacts",         label: "Contacts",     icon: Contact,    color: "#22d3ee" },
+  { href: "/ai",               label: "AI Assistant", icon: Sparkles,   color: "#a78bfa" },
+  { href: "/insights",         label: "Insights",     icon: BarChart3,  color: "#34d399" },
+  { href: "/settings/api-key", label: "Settings",     icon: Settings,   color: "#f59e0b" },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
   const { open, toggle } = useSidebar();
+  const [email, setEmail] = useState<string | null>(null);
 
-  const initials = "TC";
+  useEffect(() => {
+    getMe().then((me) => setEmail(me?.email ?? null));
+  }, []);
+
+  const initials = email ? email.slice(0, 2).toUpperCase() : "··";
 
   return (
     <>
@@ -234,7 +241,7 @@ export default function Sidebar() {
                 whiteSpace: "nowrap",
               }}
             >
-              <p className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Tanish</p>
+              <p className="text-xs font-medium truncate max-w-[140px]" style={{ color: "var(--text-secondary)" }}>{email || "…"}</p>
               <p className="text-xs" style={{ color: "var(--text-dim)" }}>Personal</p>
             </div>
           </div>

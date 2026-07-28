@@ -102,6 +102,23 @@ export interface AIQueryResult {
   actions: AIAction[];
 }
 
+export interface ChatMessageData {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  actions: AIAction[];
+  created_at: string;
+}
+
+export async function getChatHistory(): Promise<ChatMessageData[]> {
+  const { data } = await client.get<ChatMessageData[]>("/api/ai/history");
+  return data;
+}
+
+export async function clearChatHistory(): Promise<void> {
+  await client.delete("/api/ai/history");
+}
+
 export async function queryAI(message: string): Promise<AIQueryResult> {
   const { data } = await client.post<{ answer: string; actions: AIAction[] }>("/api/ai/query/", { message });
   return { answer: data.answer, actions: data.actions || [] };
@@ -152,5 +169,27 @@ export interface InsightsData {
 export async function getInsights(): Promise<InsightsData> {
   const { data } = await client.get<InsightsData>("/api/insights/");
   return data;
+}
+
+export type AIProvider = "openai" | "deepseek";
+
+export interface ApiKeyStatus {
+  has_key: boolean;
+  masked: string | null;
+  provider: AIProvider;
+}
+
+export async function getApiKeyStatus(): Promise<ApiKeyStatus> {
+  const { data } = await client.get<ApiKeyStatus>("/api/settings/api-key");
+  return data;
+}
+
+export async function setApiKey(apiKey: string, provider: AIProvider): Promise<ApiKeyStatus> {
+  const { data } = await client.put<ApiKeyStatus>("/api/settings/api-key", { api_key: apiKey, provider });
+  return data;
+}
+
+export async function deleteApiKey(): Promise<void> {
+  await client.delete("/api/settings/api-key");
 }
 

@@ -10,8 +10,13 @@ import secrets
 from base64 import urlsafe_b64encode, urlsafe_b64decode
 from datetime import datetime, timedelta, timezone
 
+import bcrypt
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from fastapi import Depends, HTTPException, Request, Response
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database import get_db
 
 PASETO_SECRET_KEY = os.getenv("PASETO_SECRET_KEY", "")
 COOKIE_DOMAIN = os.getenv("COOKIE_DOMAIN", "localhost")
@@ -128,21 +133,43 @@ async def verify_token(token: str) -> dict:
         raise HTTPException(status_code=401, detail="Invalid session token")
 
 
-async def get_current_user(request: Request) -> str:
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("ascii")
+
+
+def verify_password(password: str, password_hash: str) -> bool:
+    try:
+        return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
+    except ValueError:
+        return False
+
+
+async def get_current_user(request: Request, db: AsyncSession = Depends(get_db)):
     """FastAPI dependency — extract and validate the session cookie.
 
     Args:
         request: FastAPI Request object.
+        db: Async DB session.
 
     Returns:
-        Username string from the token payload.
+        The User ORM object for the authenticated session.
     """
+    from models import User  # local import avoids a circular import with database.py
+
     token = request.cookies.get("session")
     if not token:
         raise HTTPException(status_code=401, detail="Not authenticated")
 
     payload = await verify_token(token)
-    return payload.get("sub", "")
+    user_id = payload.get("sub", "")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid session token")
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=401, detail="User no longer exists")
+    return user
 
 
 def set_auth_cookie(response: Response, token: str) -> None:

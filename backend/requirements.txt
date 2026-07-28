@@ -13,3 +13,5 @@ python-dateutil
 pytz
 icalendar
 apscheduler
+bcrypt
+cryptography

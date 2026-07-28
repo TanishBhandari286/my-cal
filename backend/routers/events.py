@@ -8,8 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from auth import get_current_user
 from database import get_db
-from models import Contact, Event
+from models import Contact, Event, User
 from schemas import (
     EventCreate,
     EventReschedule,
@@ -19,14 +20,23 @@ from schemas import (
     ParseNaturalResponse,
     ParsedEventData,
 )
-from services.email_service import send_event_email
+from services.crypto_service import decrypt
+from services.email_service import (
+    send_event_cancelled_email,
+    send_event_email,
+    send_event_updated_email,
+)
 from services.ical_service import generate_ical
 from services.nlp_service import parse_event_text
 
 router = APIRouter(prefix="/api/events", tags=["events"])
 
+# Fields that actually matter to an invitee — changing one of these (but not e.g.
+# description) is what triggers an "updated" notice email.
+MEANINGFUL_FIELDS = {"title", "start_time", "end_time", "location", "meet_link"}
 
-async def _notify_contacts(event: Event):
+
+def _notify_contacts(event: Event):
     """Send invitation emails to all contacts associated with an event."""
     for contact in event.contacts:
         send_event_email(
@@ -40,16 +50,48 @@ async def _notify_contacts(event: Event):
         )
 
 
+def _notify_contacts_updated(event: Event):
+    """Politely notify all contacts that this event's details have changed."""
+    for contact in event.contacts:
+        send_event_updated_email(
+            to_email=contact.email,
+            to_name=contact.name,
+            title=event.title,
+            start_time=event.start_time,
+            end_time=event.end_time,
+            location=event.location,
+            meet_link=event.meet_link,
+        )
+
+
+def _notify_contacts_cancelled(contacts, title: str, start_time):
+    """Politely notify contacts that this event has been cancelled."""
+    for contact in contacts:
+        send_event_cancelled_email(
+            to_email=contact.email,
+            to_name=contact.name,
+            title=title,
+            start_time=start_time,
+        )
+
+
 @router.post("/", response_model=EventResponse, status_code=201)
-async def create_event(body: EventCreate, db: AsyncSession = Depends(get_db)):
+async def create_event(
+    body: EventCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     contacts = []
     if body.contact_ids:
-        result = await db.execute(select(Contact).where(Contact.id.in_(body.contact_ids)))
+        result = await db.execute(
+            select(Contact).where(Contact.id.in_(body.contact_ids), Contact.user_id == current_user.id)
+        )
         contacts = result.scalars().all()
         if len(contacts) != len(body.contact_ids):
             raise HTTPException(status_code=400, detail="One or more contact_ids not found")
 
     event = Event(
+        user_id=current_user.id,
         title=body.title,
         description=body.description,
         start_time=body.start_time,
@@ -77,8 +119,14 @@ async def list_events(
     end_date: datetime | None = None,
     search: str | None = None,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    stmt = select(Event).options(selectinload(Event.contacts)).order_by(Event.start_time.desc())
+    stmt = (
+        select(Event)
+        .options(selectinload(Event.contacts))
+        .where(Event.user_id == current_user.id)
+        .order_by(Event.start_time.desc())
+    )
 
     if start_date:
         stmt = stmt.where(Event.start_time >= start_date)
@@ -94,9 +142,15 @@ async def list_events(
 
 
 @router.get("/{event_id}", response_model=EventResponse)
-async def get_event(event_id: UUID, db: AsyncSession = Depends(get_db)):
+async def get_event(
+    event_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     result = await db.execute(
-        select(Event).options(selectinload(Event.contacts)).where(Event.id == event_id)
+        select(Event)
+        .options(selectinload(Event.contacts))
+        .where(Event.id == event_id, Event.user_id == current_user.id)
     )
     event = result.scalar_one_or_none()
     if not event:
@@ -105,55 +159,79 @@ async def get_event(event_id: UUID, db: AsyncSession = Depends(get_db)):
 
 
 @router.put("/{event_id}", response_model=EventResponse)
-async def update_event(event_id: UUID, body: EventUpdate, db: AsyncSession = Depends(get_db)):
+async def update_event(
+    event_id: UUID,
+    body: EventUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     result = await db.execute(
-        select(Event).options(selectinload(Event.contacts)).where(Event.id == event_id)
+        select(Event)
+        .options(selectinload(Event.contacts))
+        .where(Event.id == event_id, Event.user_id == current_user.id)
     )
     event = result.scalar_one_or_none()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
 
-    time_changed = False
+    meaningful_changed = False
     update_data = body.model_dump(exclude_unset=True)
     contact_ids = update_data.pop("contact_ids", None)
 
-    if "start_time" in update_data:
-        if update_data["start_time"] != event.start_time:
-            time_changed = True
-    if "end_time" in update_data:
-        if update_data["end_time"] != event.end_time:
-            time_changed = True
+    for field in MEANINGFUL_FIELDS:
+        if field in update_data and update_data[field] != getattr(event, field):
+            meaningful_changed = True
 
     for key, value in update_data.items():
         setattr(event, key, value)
 
     if contact_ids is not None:
-        contacts_result = await db.execute(select(Contact).where(Contact.id.in_(contact_ids)))
+        contacts_result = await db.execute(
+            select(Contact).where(Contact.id.in_(contact_ids), Contact.user_id == current_user.id)
+        )
         event.contacts = contacts_result.scalars().all()
 
     await db.commit()
     await db.refresh(event)
 
-    if time_changed and event.contacts:
-        _notify_contacts(event)
+    if meaningful_changed and event.contacts:
+        _notify_contacts_updated(event)
 
     return event
 
 
 @router.delete("/{event_id}", status_code=204)
-async def delete_event(event_id: UUID, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Event).where(Event.id == event_id))
+async def delete_event(
+    event_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Event).options(selectinload(Event.contacts)).where(Event.id == event_id, Event.user_id == current_user.id)
+    )
     event = result.scalar_one_or_none()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
+
+    contacts, title, start_time = list(event.contacts), event.title, event.start_time
     await db.delete(event)
     await db.commit()
 
+    if contacts:
+        _notify_contacts_cancelled(contacts, title, start_time)
+
 
 @router.patch("/{event_id}/reschedule", response_model=EventResponse)
-async def reschedule_event(event_id: UUID, body: EventReschedule, db: AsyncSession = Depends(get_db)):
+async def reschedule_event(
+    event_id: UUID,
+    body: EventReschedule,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     result = await db.execute(
-        select(Event).options(selectinload(Event.contacts)).where(Event.id == event_id)
+        select(Event)
+        .options(selectinload(Event.contacts))
+        .where(Event.id == event_id, Event.user_id == current_user.id)
     )
     event = result.scalar_one_or_none()
     if not event:
@@ -165,7 +243,7 @@ async def reschedule_event(event_id: UUID, body: EventReschedule, db: AsyncSessi
     await db.refresh(event)
 
     if event.contacts:
-        _notify_contacts(event)
+        _notify_contacts_updated(event)
 
     return event
 
@@ -176,10 +254,13 @@ async def expand_event(
     from_date: datetime = Query(..., alias="from_date"),
     to_date: datetime = Query(..., alias="to_date"),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Expand a recurring event into individual instances in a date range."""
     result = await db.execute(
-        select(Event).options(selectinload(Event.contacts)).where(Event.id == event_id)
+        select(Event)
+        .options(selectinload(Event.contacts))
+        .where(Event.id == event_id, Event.user_id == current_user.id)
     )
     event = result.scalar_one_or_none()
     if not event:
@@ -228,10 +309,16 @@ async def expand_event(
 
 
 @router.get("/export/ical")
-async def export_ical(db: AsyncSession = Depends(get_db)):
+async def export_ical(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Export all events as an iCalendar file."""
     result = await db.execute(
-        select(Event).options(selectinload(Event.contacts)).order_by(Event.start_time.asc())
+        select(Event)
+        .options(selectinload(Event.contacts))
+        .where(Event.user_id == current_user.id)
+        .order_by(Event.start_time.asc())
     )
     events = result.scalars().all()
     ics_content = generate_ical(events)
@@ -244,14 +331,19 @@ async def export_ical(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/parse-natural", response_model=ParseNaturalResponse)
-async def parse_natural(body: ParseNaturalRequest, db: AsyncSession = Depends(get_db)):
+async def parse_natural(
+    body: ParseNaturalRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Parse natural language text into structured event data."""
-    parsed = await parse_event_text(body.text)
+    api_key = decrypt(current_user.ai_api_key_encrypted) if current_user.ai_api_key_encrypted else ""
+    parsed = await parse_event_text(body.text, api_key, current_user.ai_provider)
 
     result = ParseNaturalResponse(parsed_event=parsed)
 
     if parsed.mentioned_names:
-        contacts_result = await db.execute(select(Contact))
+        contacts_result = await db.execute(select(Contact).where(Contact.user_id == current_user.id))
         all_contacts = contacts_result.scalars().all()
 
         for name in parsed.mentioned_names:

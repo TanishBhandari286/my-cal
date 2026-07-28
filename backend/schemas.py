@@ -92,6 +92,16 @@ class AIResponse(BaseModel):
     actions: list[AIAction] = []
 
 
+class ChatMessageResponse(BaseModel):
+    id: UUID
+    role: str
+    content: str
+    actions: list[AIAction] = []
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 class ParseNaturalRequest(BaseModel):
     text: str
 
