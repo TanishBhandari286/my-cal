@@ -85,6 +85,15 @@ def send_event_email(
         <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e0e0e0;border-radius:6px;">
 
           <tr>
+            <td style="padding:0;line-height:0;font-size:0;">
+              <img src="https://storage.googleapis.com/tanish-email-assets/banner.jpeg"
+                   alt="Tanish Bhandari"
+                   width="480"
+                   style="display:block;width:100%;max-width:480px;height:auto;border-radius:6px 6px 0 0;" />
+            </td>
+          </tr>
+
+          <tr>
             <td style="padding:28px 32px 0 32px;">
               <span style="font-size:11px;font-weight:600;color:#999999;letter-spacing:1px;text-transform:uppercase;">Calendar</span>
             </td>
