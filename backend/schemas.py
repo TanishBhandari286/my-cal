@@ -1,8 +1,15 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, field_validator, model_validator
+
+
+def _ensure_aware(dt: datetime) -> datetime:
+    """Treat a naive datetime as UTC so tz-aware comparison/insert never 500s."""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
 
 
 class ContactBase(BaseModel):
@@ -36,8 +43,19 @@ class EventBase(BaseModel):
     location: Optional[str] = None
     meet_link: Optional[str] = None
     color: str = "#3B82F6"
-    recurrence_rule: Optional[str] = None
-    recurrence_end: Optional[datetime] = None
+
+    @field_validator("start_time", "end_time", mode="before")
+    @classmethod
+    def _coerce_aware(cls, v):
+        if isinstance(v, datetime):
+            return _ensure_aware(v)
+        return v
+
+    @model_validator(mode="after")
+    def _validate_times(self):
+        if self.start_time and self.end_time and self.end_time <= self.start_time:
+            raise ValueError("end_time must be after start_time")
+        return self
 
 
 class EventCreate(EventBase):
@@ -52,28 +70,46 @@ class EventUpdate(BaseModel):
     location: Optional[str] = None
     meet_link: Optional[str] = None
     color: Optional[str] = None
-    recurrence_rule: Optional[str] = None
-    recurrence_end: Optional[datetime] = None
     contact_ids: Optional[list[UUID]] = None
+
+    @field_validator("start_time", "end_time", mode="before")
+    @classmethod
+    def _coerce_aware(cls, v):
+        if isinstance(v, datetime):
+            return _ensure_aware(v)
+        return v
 
 
 class EventReschedule(BaseModel):
     start_time: datetime
     end_time: datetime
 
+    @field_validator("start_time", "end_time", mode="before")
+    @classmethod
+    def _coerce_aware(cls, v):
+        if isinstance(v, datetime):
+            return _ensure_aware(v)
+        return v
+
+    @model_validator(mode="after")
+    def _validate_times(self):
+        if self.end_time <= self.start_time:
+            raise ValueError("end_time must be after start_time")
+        return self
+
+
+class EventCompletionUpdate(BaseModel):
+    completion_status: str  # "pending" | "completed" | "missed"
+
 
 class EventResponse(EventBase):
     id: UUID
+    completion_status: str = "pending"
     contacts: list[ContactResponse] = []
     created_at: datetime
     updated_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
-
-
-class ExpandQuery(BaseModel):
-    from_date: datetime
-    to_date: datetime
 
 
 class AIQuery(BaseModel):

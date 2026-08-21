@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { Calendar, dateFnsLocalizer } from "react-big-calendar";
 import withDragAndDrop from "react-big-calendar/lib/addons/dragAndDrop";
 import { format, parse, startOfWeek, getDay, addDays, subDays } from "date-fns";
-import { Plus, ChevronLeft, ChevronRight, Repeat } from "lucide-react";
+import { Plus, ChevronLeft, ChevronRight, CalendarDays, Grid3x3 } from "lucide-react";
 
 import {
   getEvents,
@@ -16,6 +16,8 @@ import TopBar from "../layout/TopBar";
 import EventModal from "./EventModal";
 import EventDetailPopover from "./EventDetailPopover";
 import DayPanel from "./DayPanel";
+import WeekView from "./WeekView";
+import UpcomingEventsPanel from "./UpcomingEventsPanel";
 import type { Event } from "../../types";
 
 import "react-big-calendar/lib/addons/dragAndDrop/styles.css";
@@ -26,7 +28,7 @@ const locales = { "en-US": require("date-fns/locale/en-US") };
 const localizer = dateFnsLocalizer({
   format,
   parse,
-  startOfWeek: () => startOfWeek(new Date(), { weekStartsOn: 0 }),
+  startOfWeek: () => startOfWeek(new Date(), { weekStartsOn: 1 }),
   getDay,
   locales,
 });
@@ -38,6 +40,7 @@ function formatHeaderDate(date: Date): string {
 export default function CalendarView() {
   const [events, setEvents] = useState<Event[]>([]);
   const [date, setDate] = useState(new Date());
+  const [viewMode, setViewMode] = useState<"week" | "month">("week");
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editEvent, setEditEvent] = useState<Event | undefined>();
@@ -48,15 +51,22 @@ export default function CalendarView() {
   const prevRangeRef = useRef<string>("");
 
   const getVisibleRange = useCallback(() => {
+    if (viewMode === "week") {
+      const weekStart = startOfWeek(date, { weekStartsOn: 1 });
+      return {
+        from: subDays(weekStart, 1).toISOString(),
+        to:   addDays(weekStart, 8).toISOString(),
+      };
+    }
     const firstDay = startOfWeek(
       new Date(date.getFullYear(), date.getMonth(), 1),
-      { weekStartsOn: 0 }
+      { weekStartsOn: 1 }
     );
     return {
       from: subDays(firstDay, 7).toISOString(),
       to:   addDays(firstDay, 42).toISOString(),
     };
-  }, [date]);
+  }, [date, viewMode]);
 
   const fetchEvents = useCallback(async () => {
     try {
@@ -82,7 +92,6 @@ export default function CalendarView() {
     start: new Date(e.start_time),
     end:   new Date(e.end_time),
     resource: e,
-    isRecurring: !!e.recurrence_rule,
   }));
 
   const eventStyleGetter = (event: { resource?: Event }) => {
@@ -103,15 +112,11 @@ export default function CalendarView() {
   };
 
   const eventComponent = ({ event }: any) => {
-    const isRecurring = event.resource?.recurrence_rule;
     const startTime = format(event.start, "h:mm a");
     return (
       <div className="flex items-center gap-1 h-full">
         <span className="text-xs opacity-75 flex-shrink-0 hidden sm:inline">{startTime}</span>
         <span className="truncate flex-1 leading-tight">{event.title}</span>
-        {isRecurring && (
-          <Repeat size={9} style={{ color: "rgba(255,255,255,0.7)", flexShrink: 0 }} />
-        )}
       </div>
     );
   };
@@ -177,6 +182,10 @@ export default function CalendarView() {
 
   const navigate = (direction: "prev" | "next" | "today") => {
     if (direction === "today") { setDate(new Date()); return; }
+    if (viewMode === "week") {
+      setDate(addDays(date, direction === "next" ? 7 : -7));
+      return;
+    }
     const next = new Date(date);
     next.setMonth(next.getMonth() + (direction === "next" ? 1 : -1));
     setDate(next);
@@ -186,13 +195,31 @@ export default function CalendarView() {
     date.getMonth() === new Date().getMonth() &&
     date.getFullYear() === new Date().getFullYear();
 
+  const weekStart = startOfWeek(date, { weekStartsOn: 1 });
+  const weekEnd = addDays(weekStart, 6);
+  const isCurrentWeek =
+    startOfWeek(new Date(), { weekStartsOn: 1 }).getTime() === weekStart.getTime();
+  const isCurrentPeriod = viewMode === "week" ? isCurrentWeek : isCurrentMonth;
+  const headerLabel =
+    viewMode === "week"
+      ? weekStart.getMonth() === weekEnd.getMonth()
+        ? `${format(weekStart, "MMM d")} – ${format(weekEnd, "d, yyyy")}`
+        : `${format(weekStart, "MMM d")} – ${format(weekEnd, "MMM d, yyyy")}`
+      : formatHeaderDate(date);
+
   return (
     <div
       className="flex flex-col h-screen overflow-hidden"
       style={{ background: "var(--bg-base)" }}
     >
       {/* ── Top Bar ── */}
-      <TopBar>
+      <TopBar
+        onSelectEvent={(event) => {
+          setDate(new Date(event.start_time));
+          setPopoverEvent(event);
+          setPopoverPos({ x: window.innerWidth / 2, y: 160 });
+        }}
+      >
         {/* Left: Nav controls */}
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1">
@@ -202,7 +229,7 @@ export default function CalendarView() {
               style={{ color: "var(--text-muted)" }}
               onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--bg-elevated)"; (e.currentTarget as HTMLElement).style.color = "var(--text-primary)"; }}
               onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "var(--text-muted)"; }}
-              aria-label="Previous month"
+              aria-label={viewMode === "week" ? "Previous week" : "Previous month"}
             >
               <ChevronLeft size={16} />
             </button>
@@ -212,7 +239,7 @@ export default function CalendarView() {
               style={{ color: "var(--text-muted)" }}
               onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--bg-elevated)"; (e.currentTarget as HTMLElement).style.color = "var(--text-primary)"; }}
               onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "var(--text-muted)"; }}
-              aria-label="Next month"
+              aria-label={viewMode === "week" ? "Next week" : "Next month"}
             >
               <ChevronRight size={16} />
             </button>
@@ -222,8 +249,8 @@ export default function CalendarView() {
             onClick={() => navigate("today")}
             className="px-3 py-1.5 rounded-lg text-sm font-medium transition-all"
             style={{
-              background: isCurrentMonth ? "var(--accent-primary)" : "var(--bg-elevated)",
-              color: isCurrentMonth ? "white" : "var(--text-secondary)",
+              background: isCurrentPeriod ? "var(--accent-primary)" : "var(--bg-elevated)",
+              color: isCurrentPeriod ? "white" : "var(--text-secondary)",
               border: "1px solid var(--border)",
             }}
           >
@@ -234,8 +261,37 @@ export default function CalendarView() {
             className="text-base font-semibold ml-1"
             style={{ color: "var(--text-primary)", fontFamily: "'Outfit', sans-serif" }}
           >
-            {formatHeaderDate(date)}
+            {headerLabel}
           </h2>
+
+          {/* Week / Month toggle */}
+          <div
+            className="flex items-center gap-0.5 ml-2 p-0.5 rounded-lg"
+            style={{ background: "var(--bg-elevated)", border: "1px solid var(--border)" }}
+          >
+            <button
+              onClick={() => setViewMode("week")}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all"
+              style={{
+                background: viewMode === "week" ? "var(--accent-primary)" : "transparent",
+                color: viewMode === "week" ? "white" : "var(--text-muted)",
+              }}
+            >
+              <CalendarDays size={13} />
+              Week
+            </button>
+            <button
+              onClick={() => setViewMode("month")}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all"
+              style={{
+                background: viewMode === "month" ? "var(--accent-primary)" : "transparent",
+                color: viewMode === "month" ? "white" : "var(--text-muted)",
+              }}
+            >
+              <Grid3x3 size={13} />
+              Month
+            </button>
+          </div>
         </div>
 
         {/* Right: New Event button */}
@@ -252,49 +308,66 @@ export default function CalendarView() {
         </button>
       </TopBar>
 
-      {/* ── Main layout: Month + Day Panel ── */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Month Calendar */}
-        <div
-          className="overflow-hidden px-4 pb-4 pt-2 transition-all duration-300"
-          style={{ flex: 1, minWidth: 0 }}
-        >
-          <DnDCalendar
-            localizer={localizer}
-            events={calendarEvents}
-            startAccessor={(e: any) => e.start}
-            endAccessor={(e: any) => e.end}
-            view="month"
-            views={["month"]}
-            date={date}
-            onView={() => {}}
-            onNavigate={setDate}
-            onSelectEvent={handleSelectEvent}
-            onSelectSlot={handleSelectSlot}
-            selectable
-            eventPropGetter={eventStyleGetter}
-            onEventDrop={handleEventDrop}
-            resizable={false}
-            components={{
-              toolbar: () => null,
-              event: eventComponent,
-            }}
-            style={{ height: "100%" }}
-            popup
-          />
-        </div>
+      {/* ── Main layout ── */}
+      {viewMode === "week" ? (
+        <div className="flex flex-1 overflow-hidden">
+          {/* 7-day time-grid */}
+          <div className="overflow-hidden px-4 pb-4 pt-2" style={{ flex: 1, minWidth: 0 }}>
+            <WeekView
+              date={date}
+              events={events}
+              onSlotClick={handleDayPanelSlotClick}
+              onEventClick={handleDayPanelEventClick}
+            />
+          </div>
 
-        {/* Day Panel (slides in when a day is selected) */}
-        {selectedDay && (
-          <DayPanel
-            date={selectedDay}
-            events={events}
-            onClose={() => setSelectedDay(null)}
-            onSlotClick={handleDayPanelSlotClick}
-            onEventClick={handleDayPanelEventClick}
-          />
-        )}
-      </div>
+          {/* Upcoming events, with tick / cross completion */}
+          <UpcomingEventsPanel />
+        </div>
+      ) : (
+        <div className="flex flex-1 overflow-hidden">
+          {/* Month Calendar */}
+          <div
+            className="overflow-hidden px-4 pb-4 pt-2 transition-all duration-300"
+            style={{ flex: 1, minWidth: 0 }}
+          >
+            <DnDCalendar
+              localizer={localizer}
+              events={calendarEvents}
+              startAccessor={(e: any) => e.start}
+              endAccessor={(e: any) => e.end}
+              view="month"
+              views={["month"]}
+              date={date}
+              onView={() => {}}
+              onNavigate={setDate}
+              onSelectEvent={handleSelectEvent}
+              onSelectSlot={handleSelectSlot}
+              selectable
+              eventPropGetter={eventStyleGetter}
+              onEventDrop={handleEventDrop}
+              resizable={false}
+              components={{
+                toolbar: () => null,
+                event: eventComponent,
+              }}
+              style={{ height: "100%" }}
+              popup
+            />
+          </div>
+
+          {/* Day Panel (slides in when a day is selected) */}
+          {selectedDay && (
+            <DayPanel
+              date={selectedDay}
+              events={events}
+              onClose={() => setSelectedDay(null)}
+              onSlotClick={handleDayPanelSlotClick}
+              onEventClick={handleDayPanelEventClick}
+            />
+          )}
+        </div>
+      )}
 
       {/* ── Event Modal ── */}
       {modalOpen && (

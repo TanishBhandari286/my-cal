@@ -9,6 +9,7 @@ from database import get_db
 from models import User
 from services.ai_providers import PROVIDERS
 from services.crypto_service import decrypt, encrypt
+from services.google_calendar_service import sync_user_calendar
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -58,3 +59,27 @@ async def set_api_key(
 async def delete_api_key(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     user.ai_api_key_encrypted = None
     await db.commit()
+
+
+@router.get("/google-calendar")
+async def get_google_calendar_status(user: User = Depends(get_current_user)):
+    return {
+        "connected": bool(user.google_refresh_token_encrypted),
+        "last_synced_at": user.google_last_synced_at,
+    }
+
+
+@router.post("/google-calendar/sync-now")
+async def sync_google_calendar_now(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await sync_user_calendar(db, user)
+    if result["status"] == "not_connected":
+        raise HTTPException(status_code=400, detail="Google Calendar isn't connected")
+    if result["status"] == "token_expired":
+        raise HTTPException(
+            status_code=401,
+            detail="Google authorization expired — reconnect your Google Calendar",
+        )
+    return result

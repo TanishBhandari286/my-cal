@@ -15,6 +15,7 @@ from services.ai_service import query_calendar
 from services.crypto_service import decrypt
 from services.email_service import send_event_cancelled_email, send_event_email, send_event_updated_email
 from services.event_colors import random_event_color
+from services.google_calendar_service import delete_event_on_google, push_event
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -189,6 +190,29 @@ async def ai_query(
                         message=f"Created '{new_event.title}'",
                     ))
 
+                await push_event(db, current_user, new_event)
+
+            elif name == "create_backdated_event":
+                new_event = Event(
+                    user_id=current_user.id,
+                    title=args["title"],
+                    start_time=_parse_dt(args["start_time"]),
+                    end_time=_parse_dt(args["end_time"]),
+                    description=args.get("description"),
+                    color=random_event_color(),
+                    completion_status="completed",
+                )
+                db.add(new_event)
+                await db.flush()
+
+                duration_h = max(0, (new_event.end_time - new_event.start_time).total_seconds() / 3600)
+                actions.append(AIAction(
+                    action="created",
+                    event_id=str(new_event.id),
+                    event_title=new_event.title,
+                    message=f"Logged '{new_event.title}' ({duration_h:.1f}h) — backdated & completed",
+                ))
+
             elif name == "update_event":
                 event_id = args.get("event_id")
                 if not event_id:
@@ -223,11 +247,42 @@ async def ai_query(
                 if meaningful_changed and ev.contacts:
                     send_event_updated_notice(ev)
 
+                await push_event(db, current_user, ev)
+
                 actions.append(AIAction(
                     action="updated",
                     event_id=str(ev.id),
                     event_title=ev.title,
                     message=f"Updated '{ev.title}'",
+                ))
+
+            elif name == "set_event_completion":
+                event_id = args.get("event_id")
+                completion_status = args.get("completion_status")
+                if not event_id or completion_status not in ("pending", "completed", "missed"):
+                    continue
+                ev_result = await db.execute(
+                    select(Event).where(Event.id == event_id, Event.user_id == current_user.id)
+                )
+                ev = ev_result.scalar_one_or_none()
+                if ev is None:
+                    continue
+
+                if completion_status in ("completed", "missed") and ev.start_time > datetime.now(ev.start_time.tzinfo):
+                    actions.append(AIAction(
+                        action="set_event_completion",
+                        event_id=str(ev.id),
+                        event_title=ev.title,
+                        message=f"Can't mark '{ev.title}' — it hasn't started yet",
+                    ))
+                    continue
+
+                ev.completion_status = completion_status
+                actions.append(AIAction(
+                    action="set_event_completion",
+                    event_id=str(ev.id),
+                    event_title=ev.title,
+                    message=f"Marked '{ev.title}' as {completion_status}",
                 ))
 
             elif name == "delete_event":
@@ -242,10 +297,13 @@ async def ai_query(
                     continue
 
                 title, start_time, contacts = ev.title, ev.start_time, list(ev.contacts)
+                google_event_id, google_calendar_id = ev.google_event_id, ev.google_calendar_id
                 await db.delete(ev)
 
                 if contacts:
                     send_event_cancelled_notice(contacts, title, start_time)
+
+                await delete_event_on_google(db, current_user, google_event_id, google_calendar_id)
 
                 actions.append(AIAction(
                     action="deleted",

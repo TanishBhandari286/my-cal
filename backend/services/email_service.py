@@ -1,3 +1,5 @@
+import html
+import logging
 import os
 import smtplib
 from email.mime.multipart import MIMEMultipart
@@ -7,6 +9,18 @@ from typing import Optional
 import pytz
 
 IST = pytz.timezone("Asia/Kolkata")
+
+logger = logging.getLogger(__name__)
+
+
+def _esc(value: str) -> str:
+    """Escape user/AI-supplied text before interpolating into HTML."""
+    return html.escape(value or "", quote=True)
+
+
+def _clean_subject(value: str) -> str:
+    """Strip CR/LF so a subject can never inject extra email headers."""
+    return " ".join((value or "").replace("\r", " ").replace("\n", " ").split())
 
 
 def _format_datetime(dt) -> str:
@@ -48,27 +62,32 @@ def send_event_email(
     email_from = os.getenv("EMAIL_FROM", smtp_user)
 
     if not all([smtp_user, smtp_password]):
-        print("[EMAIL] SMTP credentials not configured; skipping send.")
+        logger.warning("SMTP credentials not configured; skipping send of invitation to %s.", to_email)
         return
 
     start_str = _format_datetime(start_time)
     end_str = _format_datetime(end_time)
 
     first_name = to_name.split()[0] if to_name else ""
-    greeting = f"Hi {first_name}," if first_name else "Hi,"
+    greeting = f"Hi {_esc(first_name)}," if first_name else "Hi,"
     narrative = email_body or description
+
+    title_esc = _esc(title)
+    greeting_esc = greeting
+    narrative_esc = _esc(narrative)
+    meet_link_esc = _esc(meet_link)
 
     desc_block = f"""
           <tr>
             <td style="padding: 20px 0 0 0; font-size: 14px; color: #333333; line-height: 1.6;">
-              {greeting}
+              {greeting_esc}
             </td>
           </tr>"""
     if narrative:
         desc_block += f"""
           <tr>
             <td style="padding: 10px 0 0 0; font-size: 14px; color: #333333; line-height: 1.6;">
-              {narrative}
+              {narrative_esc}
             </td>
           </tr>"""
 
@@ -77,7 +96,7 @@ def send_event_email(
         meet_block = f"""
           <tr>
             <td style="padding: 24px 0 0 0;">
-              <a href="{meet_link}"
+              <a href="{meet_link_esc}"
                  style="display:inline-block;background:#171717;color:#ffffff;text-decoration:none;padding:10px 24px;border-radius:6px;font-size:14px;font-weight:500;">
                 Join meeting &rarr;
               </a>
@@ -114,7 +133,7 @@ def send_event_email(
 
           <tr>
             <td style="padding:14px 32px 0 32px;">
-              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">{title}</p>
+              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">{title_esc}</p>
             </td>
           </tr>
 
@@ -162,7 +181,7 @@ def send_event_email(
 </html>"""
 
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = email_subject or f"Event: {title}"
+    msg["Subject"] = _clean_subject(email_subject or f"Event: {title}")
     msg["From"] = email_from
     msg["To"] = to_email
     msg.attach(MIMEText(html_body, "html", "utf-8"))
@@ -172,9 +191,9 @@ def send_event_email(
             server.starttls()
             server.login(smtp_user, smtp_password)
             server.sendmail(email_from, to_email, msg.as_string())
-        print(f"[EMAIL] Sent invitation '{title}' to {to_email}")
-    except Exception as e:
-        print(f"[EMAIL] Failed to send to {to_email}: {e}")
+        logger.info("Sent invitation '%s' to %s", title, to_email)
+    except Exception:
+        logger.exception("Failed to send invitation '%s' to %s", title, to_email)
 
 
 def _wrap_card(kicker: str, inner_rows: str) -> str:
@@ -241,11 +260,11 @@ def _send_html_email(to_email: str, subject: str, html_body: str) -> bool:
     email_from = os.getenv("EMAIL_FROM", smtp_user)
 
     if not all([smtp_user, smtp_password]):
-        print("[EMAIL] SMTP credentials not configured; skipping send.")
+        logger.warning("SMTP credentials not configured; skipping send of '%s' to %s.", subject, to_email)
         return False
 
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
+    msg["Subject"] = _clean_subject(subject)
     msg["From"] = email_from
     msg["To"] = to_email
     msg.attach(MIMEText(html_body, "html", "utf-8"))
@@ -255,10 +274,10 @@ def _send_html_email(to_email: str, subject: str, html_body: str) -> bool:
             server.starttls()
             server.login(smtp_user, smtp_password)
             server.sendmail(email_from, to_email, msg.as_string())
-        print(f"[EMAIL] Sent '{subject}' to {to_email}")
+        logger.info("Sent '%s' to %s", subject, to_email)
         return True
-    except Exception as e:
-        print(f"[EMAIL] Failed to send '{subject}' to {to_email}: {e}")
+    except Exception:
+        logger.exception("Failed to send '%s' to %s", subject, to_email)
         return False
 
 
@@ -273,13 +292,17 @@ def send_meeting_reminder_email(
     """Send a 'starting in 10 minutes' reminder to an invited contact."""
     first_name = to_name.split()[0] if to_name else ""
     start_str = _format_datetime(start_time)
+    first_name_esc = _esc(first_name)
+    title_esc = _esc(title)
+    meet_link_esc = _esc(meet_link)
+    location_esc = _esc(location)
 
     join_block = ""
     if meet_link:
         join_block = f"""
           <tr>
             <td style="padding:20px 32px 0 32px;">
-              <a href="{meet_link}"
+              <a href="{meet_link_esc}"
                  style="display:inline-block;background:#171717;color:#ffffff;text-decoration:none;padding:10px 24px;border-radius:6px;font-size:14px;font-weight:500;">
                 Join meeting &rarr;
               </a>
@@ -289,7 +312,7 @@ def send_meeting_reminder_email(
         join_block = f"""
           <tr>
             <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;">
-              <strong>Where:</strong> {location}
+              <strong>Where:</strong> {location_esc}
             </td>
           </tr>"""
 
@@ -301,13 +324,13 @@ def send_meeting_reminder_email(
           </tr>
           <tr>
             <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;line-height:1.6;">
-              Hi {first_name or "there"}, just a quick heads-up — <strong>{title}</strong> starts at {start_str}, about 10 minutes from now.
+              Hi {first_name_esc or "there"}, just a quick heads-up — <strong>{title_esc}</strong> starts at {start_str}, about 10 minutes from now.
             </td>
           </tr>
           {join_block}"""
 
     html_body = _wrap_card("Reminder", inner_rows)
-    return _send_html_email(to_email, f"Starting soon: {title}", html_body)
+    return _send_html_email(to_email, f"Starting soon: {title_esc}", html_body)
 
 
 def send_event_updated_email(
@@ -323,13 +346,17 @@ def send_event_updated_email(
     first_name = to_name.split()[0] if to_name else ""
     start_str = _format_datetime(start_time)
     end_str = _format_datetime(end_time)
+    first_name_esc = _esc(first_name)
+    title_esc = _esc(title)
+    location_esc = _esc(location)
+    meet_link_esc = _esc(meet_link)
 
     location_block = ""
     if location:
         location_block = f"""
           <tr>
             <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;">
-              <strong>Where:</strong> {location}
+              <strong>Where:</strong> {location_esc}
             </td>
           </tr>"""
 
@@ -338,7 +365,7 @@ def send_event_updated_email(
         meet_block = f"""
           <tr>
             <td style="padding:20px 32px 0 32px;">
-              <a href="{meet_link}"
+              <a href="{meet_link_esc}"
                  style="display:inline-block;background:#171717;color:#ffffff;text-decoration:none;padding:10px 24px;border-radius:6px;font-size:14px;font-weight:500;">
                 Join meeting &rarr;
               </a>
@@ -348,12 +375,12 @@ def send_event_updated_email(
     inner_rows = f"""
           <tr>
             <td style="padding:14px 32px 0 32px;">
-              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">{title}</p>
+              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">{title_esc}</p>
             </td>
           </tr>
           <tr>
             <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;line-height:1.6;">
-              Hi {first_name or "there"}, just a heads-up that the details for this meeting have changed. Here's the latest:
+              Hi {first_name_esc or "there"}, just a heads-up that the details for this meeting have changed. Here's the latest:
             </td>
           </tr>
           <tr>
@@ -376,7 +403,7 @@ def send_event_updated_email(
           {meet_block}"""
 
     html_body = _wrap_card("Updated", inner_rows)
-    return _send_html_email(to_email, f"Updated: {title}", html_body)
+    return _send_html_email(to_email, f"Updated: {title_esc}", html_body)
 
 
 def send_event_cancelled_email(
@@ -388,22 +415,24 @@ def send_event_cancelled_email(
     """Politely notify a contact that a meeting has been cancelled."""
     first_name = to_name.split()[0] if to_name else ""
     start_str = _format_datetime(start_time)
+    first_name_esc = _esc(first_name)
+    title_esc = _esc(title)
 
     inner_rows = f"""
           <tr>
             <td style="padding:14px 32px 0 32px;">
-              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">{title} — cancelled</p>
+              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">{title_esc} — cancelled</p>
             </td>
           </tr>
           <tr>
             <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;line-height:1.6;">
-              Hi {first_name or "there"}, just letting you know that <strong>{title}</strong>, originally scheduled for {start_str},
+              Hi {first_name_esc or "there"}, just letting you know that <strong>{title_esc}</strong>, originally scheduled for {start_str},
               has been cancelled. Sorry for any inconvenience — hope we can find another time soon.
             </td>
           </tr>"""
 
     html_body = _wrap_card("Cancelled", inner_rows)
-    return _send_html_email(to_email, f"Cancelled: {title}", html_body)
+    return _send_html_email(to_email, f"Cancelled: {title_esc}", html_body)
 
 
 def send_thank_you_email(
@@ -413,6 +442,8 @@ def send_thank_you_email(
 ) -> bool:
     """Send a warm thank-you note to a contact after a meeting has ended."""
     first_name = to_name.split()[0] if to_name else ""
+    first_name_esc = _esc(first_name)
+    title_esc = _esc(title)
 
     inner_rows = f"""
           <tr>
@@ -422,86 +453,10 @@ def send_thank_you_email(
           </tr>
           <tr>
             <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;line-height:1.6;">
-              Hi {first_name or "there"}, thank you for joining <strong>{title}</strong> — I really enjoyed our conversation.
+              Hi {first_name_esc or "there"}, thank you for joining <strong>{title_esc}</strong> — I really enjoyed our conversation.
               Looking forward to catching up again soon!
             </td>
           </tr>"""
 
     html_body = _wrap_card("Thank you", inner_rows)
-    return _send_html_email(to_email, f"Thank you for joining — {title}", html_body)
-
-
-def send_password_reset_email(to_email: str, code: str) -> bool:
-    """Email a one-time password reset code. Returns True if sent successfully."""
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-    smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    smtp_user = os.getenv("SMTP_USER", "")
-    smtp_password = os.getenv("SMTP_PASSWORD", "")
-    email_from = os.getenv("EMAIL_FROM", smtp_user)
-
-    if not all([smtp_user, smtp_password]):
-        print("[EMAIL] SMTP credentials not configured; skipping password reset send.")
-        return False
-
-    html_body = f"""\
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1.0">
-</head>
-<body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:24px 0;">
-    <tr>
-      <td style="padding:0 24px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e0e0e0;border-radius:6px;">
-          <tr>
-            <td style="padding:32px 32px 0 32px;">
-              <span style="font-size:11px;font-weight:600;color:#999999;letter-spacing:1px;text-transform:uppercase;">Password Reset</span>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:14px 32px 0 32px;">
-              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">Your reset code</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:20px 32px 0 32px;font-size:14px;color:#333333;line-height:1.6;">
-              Use this code to reset your password. It expires in 15 minutes.
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:20px 32px 0 32px;">
-              <div style="display:inline-block;background:#f5f5f5;border-radius:6px;padding:14px 24px;font-size:28px;font-weight:700;letter-spacing:8px;color:#171717;">
-                {code}
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:24px 32px 28px 32px;font-size:12px;color:#999999;">
-              If you didn't request this, you can safely ignore this email.
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>"""
-
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = "Your password reset code"
-    msg["From"] = email_from
-    msg["To"] = to_email
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
-
-    try:
-        with smtplib.SMTP(smtp_host, smtp_port) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_password)
-            server.sendmail(email_from, to_email, msg.as_string())
-        print(f"[EMAIL] Sent password reset code to {to_email}")
-        return True
-    except Exception as e:
-        print(f"[EMAIL] Failed to send password reset code to {to_email}: {e}")
-        return False
+    return _send_html_email(to_email, f"Thank you for joining — {title_esc}", html_body)

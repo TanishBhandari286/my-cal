@@ -1,8 +1,7 @@
 from datetime import datetime
 from uuid import UUID
-from dateutil.rrule import rrulestr
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +11,7 @@ from auth import get_current_user
 from database import get_db
 from models import Contact, Event, User
 from schemas import (
+    EventCompletionUpdate,
     EventCreate,
     EventReschedule,
     EventResponse,
@@ -26,6 +26,7 @@ from services.email_service import (
     send_event_email,
     send_event_updated_email,
 )
+from services.google_calendar_service import delete_event_on_google, push_event
 from services.ical_service import generate_ical
 from services.nlp_service import parse_event_text
 
@@ -36,9 +37,9 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 MEANINGFUL_FIELDS = {"title", "start_time", "end_time", "location", "meet_link"}
 
 
-def _notify_contacts(event: Event):
-    """Send invitation emails to all contacts associated with an event."""
-    for contact in event.contacts:
+def _notify_contacts(event: Event, contacts=None):
+    """Send invitation emails to the given contacts (defaults to all of the event's)."""
+    for contact in (event.contacts if contacts is None else contacts):
         send_event_email(
             to_email=contact.email,
             to_name=contact.name,
@@ -50,9 +51,9 @@ def _notify_contacts(event: Event):
         )
 
 
-def _notify_contacts_updated(event: Event):
-    """Politely notify all contacts that this event's details have changed."""
-    for contact in event.contacts:
+def _notify_contacts_updated(event: Event, contacts=None):
+    """Politely notify the given contacts (defaults to all of the event's) that details changed."""
+    for contact in (event.contacts if contacts is None else contacts):
         send_event_updated_email(
             to_email=contact.email,
             to_name=contact.name,
@@ -83,11 +84,12 @@ async def create_event(
 ):
     contacts = []
     if body.contact_ids:
+        unique_ids = list(dict.fromkeys(body.contact_ids))
         result = await db.execute(
-            select(Contact).where(Contact.id.in_(body.contact_ids), Contact.user_id == current_user.id)
+            select(Contact).where(Contact.id.in_(unique_ids), Contact.user_id == current_user.id)
         )
         contacts = result.scalars().all()
-        if len(contacts) != len(body.contact_ids):
+        if len(contacts) != len(unique_ids):
             raise HTTPException(status_code=400, detail="One or more contact_ids not found")
 
     event = Event(
@@ -99,8 +101,6 @@ async def create_event(
         location=body.location,
         meet_link=body.meet_link,
         color=body.color,
-        recurrence_rule=body.recurrence_rule,
-        recurrence_end=body.recurrence_end,
         contacts=contacts,
     )
     db.add(event)
@@ -109,6 +109,13 @@ async def create_event(
 
     if contacts:
         _notify_contacts(event)
+
+    await push_event(db, current_user, event)
+    # push_event's internal commit triggers the onupdate=func.now() on updated_at,
+    # which SQLAlchemy then marks as needing a fresh read — refresh it now, inside
+    # the request's async context, so response serialization doesn't try (and fail)
+    # to lazy-load it after the fact.
+    await db.refresh(event)
 
     return event
 
@@ -128,10 +135,13 @@ async def list_events(
         .order_by(Event.start_time.desc())
     )
 
+    # Overlap test, not containment — an event that starts inside the range but
+    # ends after it (crosses midnight, or sits right at the edge of a week/month
+    # view) should still show up, not disappear entirely.
     if start_date:
-        stmt = stmt.where(Event.start_time >= start_date)
+        stmt = stmt.where(Event.end_time >= start_date)
     if end_date:
-        stmt = stmt.where(Event.end_time <= end_date)
+        stmt = stmt.where(Event.start_time <= end_date)
     if search:
         stmt = stmt.where(
             (Event.title.ilike(f"%{search}%")) | (Event.description.ilike(f"%{search}%"))
@@ -174,6 +184,9 @@ async def update_event(
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
 
+    old_contacts = list(event.contacts)
+    old_contact_ids = {c.id for c in old_contacts}
+
     meaningful_changed = False
     update_data = body.model_dump(exclude_unset=True)
     contact_ids = update_data.pop("contact_ids", None)
@@ -185,17 +198,37 @@ async def update_event(
     for key, value in update_data.items():
         setattr(event, key, value)
 
+    if event.end_time <= event.start_time:
+        raise HTTPException(status_code=400, detail="end_time must be after start_time")
+
+    new_contacts = old_contacts
     if contact_ids is not None:
         contacts_result = await db.execute(
             select(Contact).where(Contact.id.in_(contact_ids), Contact.user_id == current_user.id)
         )
-        event.contacts = contacts_result.scalars().all()
+        new_contacts = contacts_result.scalars().all()
+        event.contacts = new_contacts
 
     await db.commit()
     await db.refresh(event)
 
-    if meaningful_changed and event.contacts:
-        _notify_contacts_updated(event)
+    new_contact_ids = {c.id for c in new_contacts}
+    added_contacts = [c for c in new_contacts if c.id not in old_contact_ids]
+    removed_contacts = [c for c in old_contacts if c.id not in new_contact_ids]
+    kept_contacts = [c for c in new_contacts if c.id in old_contact_ids]
+
+    # Newly added contacts get a real invite (they never saw the original one),
+    # removed contacts get a cancellation notice, and only contacts who were
+    # already on the event get an "updated" email for a meaningful-field change.
+    if added_contacts:
+        _notify_contacts(event, added_contacts)
+    if removed_contacts:
+        _notify_contacts_cancelled(removed_contacts, event.title, event.start_time)
+    if meaningful_changed and kept_contacts:
+        _notify_contacts_updated(event, kept_contacts)
+
+    await push_event(db, current_user, event)
+    await db.refresh(event)  # see create_event for why this is needed after push_event
 
     return event
 
@@ -214,11 +247,14 @@ async def delete_event(
         raise HTTPException(status_code=404, detail="Event not found")
 
     contacts, title, start_time = list(event.contacts), event.title, event.start_time
+    google_event_id, google_calendar_id = event.google_event_id, event.google_calendar_id
     await db.delete(event)
     await db.commit()
 
     if contacts:
         _notify_contacts_cancelled(contacts, title, start_time)
+
+    await delete_event_on_google(db, current_user, google_event_id, google_calendar_id)
 
 
 @router.patch("/{event_id}/reschedule", response_model=EventResponse)
@@ -245,18 +281,23 @@ async def reschedule_event(
     if event.contacts:
         _notify_contacts_updated(event)
 
+    await push_event(db, current_user, event)
+    await db.refresh(event)  # see create_event for why this is needed after push_event
+
     return event
 
 
-@router.get("/{event_id}/expand", response_model=list[EventResponse])
-async def expand_event(
+@router.patch("/{event_id}/complete", response_model=EventResponse)
+async def set_event_completion(
     event_id: UUID,
-    from_date: datetime = Query(..., alias="from_date"),
-    to_date: datetime = Query(..., alias="to_date"),
+    body: EventCompletionUpdate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Expand a recurring event into individual instances in a date range."""
+    """Tick (completed) or cross (missed) an event from the Upcoming Events panel."""
+    if body.completion_status not in ("pending", "completed", "missed"):
+        raise HTTPException(status_code=400, detail="Invalid completion_status")
+
     result = await db.execute(
         select(Event)
         .options(selectinload(Event.contacts))
@@ -265,47 +306,14 @@ async def expand_event(
     event = result.scalar_one_or_none()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
-    if not event.recurrence_rule:
-        raise HTTPException(status_code=400, detail="Event is not recurring")
 
-    duration = event.end_time - event.start_time
+    if body.completion_status in ("completed", "missed") and event.start_time > datetime.now(event.start_time.tzinfo):
+        raise HTTPException(status_code=400, detail="Can't mark an event that hasn't started yet")
 
-    try:
-        rule = rrulestr(event.recurrence_rule, dtstart=event.start_time)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid recurrence rule")
-
-    end_bound = to_date.replace(tzinfo=None)
-    if event.recurrence_end and event.recurrence_end.replace(tzinfo=None) < end_bound:
-        end_bound = event.recurrence_end.replace(tzinfo=None)
-
-    instances = []
-    for dt in rule.between(from_date.replace(tzinfo=None), end_bound, inc=True):
-        dt = dt.replace(tzinfo=event.start_time.tzinfo) if event.start_time.tzinfo else dt
-        virtual = EventResponse(
-            id=event.id,
-            title=event.title,
-            description=event.description,
-            start_time=dt,
-            end_time=dt + duration,
-            location=event.location,
-            meet_link=event.meet_link,
-            color=event.color,
-            recurrence_rule=event.recurrence_rule,
-            recurrence_end=event.recurrence_end,
-            contacts=[{
-                "id": c.id,
-                "name": c.name,
-                "email": c.email,
-                "phone": c.phone,
-                "created_at": c.created_at,
-            } for c in event.contacts],
-            created_at=event.created_at,
-            updated_at=event.updated_at,
-        )
-        instances.append(virtual)
-
-    return instances
+    event.completion_status = body.completion_status
+    await db.commit()
+    await db.refresh(event)
+    return event
 
 
 @router.get("/export/ical")

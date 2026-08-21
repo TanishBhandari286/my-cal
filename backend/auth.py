@@ -10,7 +10,6 @@ import secrets
 from base64 import urlsafe_b64encode, urlsafe_b64decode
 from datetime import datetime, timedelta, timezone
 
-import bcrypt
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from fastapi import Depends, HTTPException, Request, Response
 from sqlalchemy import select
@@ -29,8 +28,14 @@ NONCE_SIZE = 12
 
 def _get_key_bytes() -> bytes:
     if not PASETO_SECRET_KEY:
-        raise HTTPException(status_code=500, detail="PASETO_SECRET_KEY not configured")
-    return bytes.fromhex(PASETO_SECRET_KEY)
+        raise RuntimeError("PASETO_SECRET_KEY is not configured")
+    try:
+        key = bytes.fromhex(PASETO_SECRET_KEY)
+    except ValueError:
+        raise RuntimeError("PASETO_SECRET_KEY must be 64 hex characters (32 bytes)")
+    if len(key) != 32:
+        raise RuntimeError("PASETO_SECRET_KEY must decode to exactly 32 bytes")
+    return key
 
 
 def _b64_encode(data: bytes) -> str:
@@ -133,17 +138,6 @@ async def verify_token(token: str) -> dict:
         raise HTTPException(status_code=401, detail="Invalid session token")
 
 
-def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("ascii")
-
-
-def verify_password(password: str, password_hash: str) -> bool:
-    try:
-        return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
-    except ValueError:
-        return False
-
-
 async def get_current_user(request: Request, db: AsyncSession = Depends(get_db)):
     """FastAPI dependency — extract and validate the session cookie.
 
@@ -165,6 +159,12 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid session token")
 
+    try:
+        from uuid import UUID
+        UUID(user_id)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=401, detail="Invalid session token")
+
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if user is None:
@@ -184,7 +184,11 @@ def set_auth_cookie(response: Response, token: str) -> None:
         value=token,
         httponly=True,
         secure=SECURE_COOKIES,
-        samesite="strict",
+        # Lax (not Strict) — this cookie is set at the end of the Google OAuth redirect
+        # chain, which is still "cross-site-initiated" for that one hop even though the
+        # target is same-site. Strict cookies get silently dropped there; Lax survives it
+        # while still blocking cross-site POST/CSRF.
+        samesite="lax",
         max_age=TOKEN_LIFETIME_DAYS * 86400,
         domain=COOKIE_DOMAIN if COOKIE_DOMAIN != "localhost" else None,
         path="/",
@@ -202,7 +206,7 @@ def clear_auth_cookie(response: Response) -> None:
         value="",
         httponly=True,
         secure=SECURE_COOKIES,
-        samesite="strict",
+        samesite="lax",  # must match set_auth_cookie's attributes for the browser to clear it
         max_age=0,
         domain=COOKIE_DOMAIN if COOKIE_DOMAIN != "localhost" else None,
         path="/",

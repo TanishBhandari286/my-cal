@@ -1,6 +1,7 @@
 """Natural language event parsing service."""
 
 import json
+import logging
 from datetime import datetime
 
 import pytz
@@ -10,6 +11,8 @@ from schemas import ParsedEventData
 from services.ai_providers import get_provider
 
 IST = pytz.timezone("Asia/Kolkata")
+
+logger = logging.getLogger(__name__)
 
 
 async def parse_event_text(text: str, api_key: str, provider: str = "openai") -> ParsedEventData:
@@ -58,7 +61,10 @@ async def parse_event_text(text: str, api_key: str, provider: str = "openai") ->
             ],
         )
 
-        raw = response.choices[0].message.content.strip()
+        raw = response.choices[0].message.content
+        if not raw:
+            raise ValueError("model returned empty content")
+        raw = raw.strip()
         if raw.startswith("```"):
             raw = raw.split("```")[1]
             if raw.startswith("json"):
@@ -83,5 +89,5 @@ async def parse_event_text(text: str, api_key: str, provider: str = "openai") ->
             mentioned_names=data.get("mentioned_names", []),
         )
     except Exception as e:
-        print(f"[NLP] Parse error: {e}")
+        logger.warning("NLP parse error: %s", e)
         return ParsedEventData(title=text)

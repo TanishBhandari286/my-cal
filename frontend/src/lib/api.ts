@@ -1,5 +1,6 @@
 import axios from "axios";
 import type {
+  CompletionStatus,
   Contact,
   ContactCreateData,
   ContactUpdateData,
@@ -27,18 +28,12 @@ client.interceptors.response.use(
   }
 );
 
-export async function getEvents(startDate?: string, endDate?: string): Promise<Event[]> {
+export async function getEvents(startDate?: string, endDate?: string, search?: string): Promise<Event[]> {
   const params: Record<string, string> = {};
   if (startDate) params.start_date = startDate;
   if (endDate) params.end_date = endDate;
+  if (search) params.search = search;
   const { data } = await client.get<Event[]>("/api/events/", { params });
-  return data;
-}
-
-export async function getExpandedEvents(eventId: string, fromDate: string, toDate: string): Promise<Event[]> {
-  const { data } = await client.get<Event[]>(`/api/events/${eventId}/expand`, {
-    params: { from_date: fromDate, to_date: toDate },
-  });
   return data;
 }
 
@@ -64,6 +59,11 @@ export async function rescheduleEvent(id: string, times: { start_time: string; e
 
 export async function deleteEvent(id: string): Promise<void> {
   await client.delete(`/api/events/${id}`);
+}
+
+export async function setEventCompletion(id: string, status: CompletionStatus): Promise<Event> {
+  const { data } = await client.patch<Event>(`/api/events/${id}/complete`, { completion_status: status });
+  return data;
 }
 
 export async function getContacts(): Promise<Contact[]> {
@@ -148,15 +148,19 @@ export async function sendDigestNow(): Promise<{ status: string; events_count: n
 }
 
 export interface InsightsData {
-  this_week: { events: number; hours: number };
+  this_week: { events: number; hours: number; completed_hours: number };
   today: { events: number; hours: number; upcoming: number };
   all_time: { events: number; hours: number };
   daily_productivity_score: number;
   weekly_productivity_score: number;
+  procrastination_score: number;
   productive_today_min: number;
   productive_week_min: number;
+  missed_week_min: number;
   productive_this_week: number;
   productive_all_time: number;
+  missed_this_week: number;
+  productive_streak_days: number;
   avg_weekly_hours: number;
   busiest_day: string;
   peak_hour: string;
@@ -191,5 +195,20 @@ export async function setApiKey(apiKey: string, provider: AIProvider): Promise<A
 
 export async function deleteApiKey(): Promise<void> {
   await client.delete("/api/settings/api-key");
+}
+
+export interface GoogleCalendarStatus {
+  connected: boolean;
+  last_synced_at: string | null;
+}
+
+export async function getGoogleCalendarStatus(): Promise<GoogleCalendarStatus> {
+  const { data } = await client.get<GoogleCalendarStatus>("/api/settings/google-calendar");
+  return data;
+}
+
+export async function syncGoogleCalendarNow(): Promise<{ status: string; pushed: number; pulled: number; deleted: number }> {
+  const { data } = await client.post("/api/settings/google-calendar/sync-now");
+  return data;
 }
 

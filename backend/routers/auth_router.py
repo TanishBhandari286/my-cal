@@ -1,120 +1,126 @@
-"""Authentication router — signup, login, logout, me, password reset."""
+"""Authentication router — Google Sign-In only."""
 
+import logging
+import os
 import secrets
-import time
-from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, EmailStr
-from sqlalchemy import func, select, update
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import (
     clear_auth_cookie,
     create_token,
     get_current_user,
-    hash_password,
     set_auth_cookie,
-    verify_password,
-    TOKEN_LIFETIME_DAYS,
+    SECURE_COOKIES,
 )
-from database import get_db
-from models import Contact, Event, PasswordResetCode, User
-from services.email_service import send_password_reset_email
+from database import async_session, get_db
+from models import User
+from services import google_oauth_service
+from services.crypto_service import encrypt
+from services.google_calendar_service import sync_user_calendar
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-RESET_CODE_LIFETIME_MINUTES = 15
+logger = logging.getLogger(__name__)
 
-_login_attempts: dict[str, list[float]] = {}
-
-
-def _check_rate_limit(ip: str) -> bool:
-    """Check if IP has exceeded 5 attempts in the last 60 seconds."""
-    now = time.time()
-    window = 60
-    max_attempts = 5
-
-    attempts = _login_attempts.get(ip, [])
-    attempts = [t for t in attempts if now - t < window]
-
-    if len(attempts) >= max_attempts:
-        _login_attempts[ip] = attempts
-        return False
-
-    attempts.append(now)
-    _login_attempts[ip] = attempts
-    return True
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+STATE_COOKIE = "google_oauth_state"
 
 
-class SignupRequest(BaseModel):
-    email: EmailStr
-    password: str
+@router.get("/google/login")
+async def google_login(response: Response):
+    """Redirect the browser to Google's consent screen."""
+    state = secrets.token_urlsafe(24)
+    redirect = RedirectResponse(google_oauth_service.build_authorize_url(state))
+    redirect.set_cookie(
+        key=STATE_COOKIE,
+        value=state,
+        httponly=True,
+        secure=SECURE_COOKIES,
+        # Must be Lax (not Strict) — this cookie needs to survive the top-level
+        # cross-site redirect Google sends the browser back to us with.
+        samesite="lax",
+        max_age=300,
+        path="/",
+    )
+    return redirect
 
 
-class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str
+@router.get("/google/callback")
+async def google_callback(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """Handle Google's redirect back: exchange the code, create/link the account, sign in."""
+    if error or not code or not state:
+        logger.warning("[AUTH] callback missing params — error=%r has_code=%s has_state=%s", error, bool(code), bool(state))
+        return RedirectResponse(f"{FRONTEND_URL}/login?error=google_auth_failed")
 
+    expected_state = request.cookies.get(STATE_COOKIE)
+    if not expected_state or expected_state != state:
+        logger.warning("[AUTH] state mismatch — cookie_present=%s", bool(expected_state))
+        return RedirectResponse(f"{FRONTEND_URL}/login?error=invalid_state")
 
-class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
+    try:
+        token_response = await google_oauth_service.exchange_code(code)
+        profile = google_oauth_service.extract_profile(token_response)
+    except Exception as e:
+        logger.warning("[AUTH] Google code exchange failed: %s", e)
+        return RedirectResponse(f"{FRONTEND_URL}/login?error=google_auth_failed")
 
+    logger.info("[AUTH] code exchange OK for %s (google_id=%s)", profile.get("email"), profile.get("google_id"))
 
-class ResetPasswordRequest(BaseModel):
-    email: EmailStr
-    code: str
-    new_password: str
+    result = await db.execute(select(User).where(User.google_id == profile["google_id"]))
+    user = result.scalar_one_or_none()
+    is_new_user = False
 
+    if user is None:
+        # Link a pre-existing account with the same email (e.g. one created before
+        # Google sign-in existed) instead of creating a duplicate.
+        result = await db.execute(select(User).where(User.email == profile["email"].lower()))
+        user = result.scalar_one_or_none()
+        if user is None:
+            is_new_user = True
+            user = User(email=profile["email"].lower())
+            db.add(user)
+        user.google_id = profile["google_id"]
 
-@router.post("/signup")
-async def signup(body: SignupRequest, response: Response, db: AsyncSession = Depends(get_db)):
-    """Register a new account with email + password."""
-    if len(body.password) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-
-    email = body.email.lower()
-
-    existing = await db.execute(select(User).where(User.email == email))
-    if existing.scalar_one_or_none():
-        raise HTTPException(status_code=400, detail="An account with this email already exists")
-
-    is_first_user = (await db.execute(select(func.count()).select_from(User))).scalar_one() == 0
-
-    user = User(email=email, password_hash=hash_password(body.password))
-    db.add(user)
-    await db.flush()  # get user.id
-
-    if is_first_user:
-        # Adopt any pre-existing data created before multi-tenancy existed.
-        await db.execute(update(Event).where(Event.user_id.is_(None)).values(user_id=user.id))
-        await db.execute(update(Contact).where(Contact.user_id.is_(None)).values(user_id=user.id))
+    user.name = profile.get("name")
+    user.picture = profile.get("picture")
+    user.google_access_token_encrypted = encrypt(token_response["access_token"])
+    if token_response.get("refresh_token"):
+        # Google only returns a refresh_token when prompt=consent forces it — don't
+        # overwrite a previously stored one with nothing if it's somehow absent.
+        user.google_refresh_token_encrypted = encrypt(token_response["refresh_token"])
 
     await db.commit()
+    await db.refresh(user)
 
     token = await create_token({"sub": str(user.id)})
-    set_auth_cookie(response, token)
-    return {"ok": True}
+    redirect_path = "/settings/api-key?onboarding=1" if is_new_user else "/calendar"
+    logger.info("[AUTH] signed in user_id=%s is_new_user=%s -> redirecting to %s", user.id, is_new_user, redirect_path)
+    redirect = RedirectResponse(f"{FRONTEND_URL}{redirect_path}")
+    set_auth_cookie(redirect, token)
+    redirect.delete_cookie(STATE_COOKIE, path="/", samesite="lax", secure=SECURE_COOKIES)
+
+    background_tasks.add_task(_run_initial_sync, user.id)
+
+    return redirect
 
 
-@router.post("/login")
-async def login(body: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    """Authenticate with email/password, set session cookie."""
-    ip = request.client.host if request.client else "unknown"
-
-    if not _check_rate_limit(ip):
-        raise HTTPException(status_code=429, detail="Too many attempts — wait a minute")
-
-    email = body.email.lower()
-    result = await db.execute(select(User).where(User.email == email))
-    user = result.scalar_one_or_none()
-
-    if user is None or not verify_password(body.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Invalid credentials")
-
-    token = await create_token({"sub": str(user.id)})
-    set_auth_cookie(response, token)
-    return {"ok": True}
+async def _run_initial_sync(user_id):
+    async with async_session() as session:
+        result = await session.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
+        if user:
+            await sync_user_calendar(session, user)
 
 
 @router.post("/logout")
@@ -130,67 +136,10 @@ async def me(response: Response, user: User = Depends(get_current_user)):
     token = await create_token({"sub": str(user.id)})
     set_auth_cookie(response, token)
 
-    expires_at = datetime.now(timezone.utc) + timedelta(days=TOKEN_LIFETIME_DAYS)
     return {
         "email": user.email,
+        "name": user.name,
+        "picture": user.picture,
         "has_api_key": bool(user.ai_api_key_encrypted),
-        "token_expires": expires_at.isoformat(),
+        "google_connected": bool(user.google_refresh_token_encrypted),
     }
-
-
-@router.post("/forgot-password")
-async def forgot_password(body: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)):
-    """Email a one-time reset code if the address is registered.
-
-    Always returns a generic success message to avoid leaking which emails are registered.
-    """
-    email = body.email.lower()
-    result = await db.execute(select(User).where(User.email == email))
-    user = result.scalar_one_or_none()
-
-    if user is not None:
-        code = f"{secrets.randbelow(1_000_000):06d}"
-        reset_code = PasswordResetCode(
-            user_id=user.id,
-            code_hash=hash_password(code),
-            expires_at=datetime.now(timezone.utc) + timedelta(minutes=RESET_CODE_LIFETIME_MINUTES),
-        )
-        db.add(reset_code)
-        await db.commit()
-        send_password_reset_email(user.email, code)
-
-    return {"ok": True, "message": "If that email is registered, a reset code has been sent."}
-
-
-@router.post("/reset-password")
-async def reset_password(body: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
-    """Verify a reset code and set a new password."""
-    if len(body.new_password) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-
-    email = body.email.lower()
-    result = await db.execute(select(User).where(User.email == email))
-    user = result.scalar_one_or_none()
-    if user is None:
-        raise HTTPException(status_code=400, detail="Invalid or expired code")
-
-    codes_result = await db.execute(
-        select(PasswordResetCode)
-        .where(
-            PasswordResetCode.user_id == user.id,
-            PasswordResetCode.used.is_(False),
-            PasswordResetCode.expires_at > datetime.now(timezone.utc),
-        )
-        .order_by(PasswordResetCode.created_at.desc())
-    )
-    candidates = codes_result.scalars().all()
-
-    matched = next((c for c in candidates if verify_password(body.code, c.code_hash)), None)
-    if matched is None:
-        raise HTTPException(status_code=400, detail="Invalid or expired code")
-
-    matched.used = True
-    user.password_hash = hash_password(body.new_password)
-    await db.commit()
-
-    return {"ok": True}

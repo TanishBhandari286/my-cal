@@ -10,7 +10,10 @@ _ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
 def _get_fernet() -> Fernet:
     if not _ENCRYPTION_KEY:
         raise RuntimeError("ENCRYPTION_KEY not configured")
-    return Fernet(_ENCRYPTION_KEY.encode("ascii"))
+    try:
+        return Fernet(_ENCRYPTION_KEY.encode("ascii"))
+    except (ValueError, TypeError) as e:
+        raise RuntimeError("ENCRYPTION_KEY is not a valid Fernet key") from e
 
 
 def encrypt(plaintext: str) -> str:

@@ -2,21 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { format, isSameDay } from "date-fns";
-import { X, Plus, Repeat } from "lucide-react";
+import { X, Plus } from "lucide-react";
 import type { Event } from "../../types";
+import { HOUR_HEIGHT, layoutEvents } from "./eventLayout";
 
-const HOUR_HEIGHT = 64; // px per hour
 const START_HOUR = 0;   // midnight
 const END_HOUR = 24;    // midnight next day
 const TOTAL_HOURS = END_HOUR - START_HOUR;
-
-interface EventBlock {
-  event: Event;
-  column: number;
-  totalColumns: number;
-  top: number;    // px
-  height: number; // px
-}
 
 interface Props {
   date: Date;
@@ -28,50 +20,6 @@ interface Props {
 
 function timeToMinutes(date: Date): number {
   return date.getHours() * 60 + date.getMinutes();
-}
-
-function layoutEvents(events: Event[]): EventBlock[] {
-  if (events.length === 0) return [];
-
-  // Sort by start time
-  const sorted = [...events].sort(
-    (a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime()
-  );
-
-  // Simple overlap detection — group overlapping events into columns
-  const blocks: EventBlock[] = sorted.map((ev) => {
-    const start = new Date(ev.start_time);
-    const end = new Date(ev.end_time);
-    const startMin = timeToMinutes(start);
-    const endMin = Math.max(timeToMinutes(end), startMin + 30); // min 30 min height
-    const top = (startMin / 60) * HOUR_HEIGHT;
-    const height = Math.max(((endMin - startMin) / 60) * HOUR_HEIGHT, 28);
-    return { event: ev, column: 0, totalColumns: 1, top, height };
-  });
-
-  // Assign columns for overlapping events
-  const cols: number[] = [];
-  for (let i = 0; i < blocks.length; i++) {
-    const b = blocks[i];
-    const startPx = b.top;
-    const endPx = b.top + b.height;
-    let col = 0;
-    while (cols[col] !== undefined && cols[col] > startPx) col++;
-    b.column = col;
-    cols[col] = endPx;
-  }
-
-  // Compute total columns per overlap group
-  const maxCol = Math.max(...blocks.map((b) => b.column));
-  for (const b of blocks) {
-    // Find all events that overlap with this one
-    const overlapping = blocks.filter(
-      (other) => other.top < b.top + b.height && other.top + other.height > b.top
-    );
-    b.totalColumns = Math.max(...overlapping.map((o) => o.column)) + 1;
-  }
-
-  return blocks;
 }
 
 export default function DayPanel({ date, events, onClose, onSlotClick, onEventClick }: Props) {
@@ -282,7 +230,6 @@ export default function DayPanel({ date, events, onClose, onSlotClick, onEventCl
           {/* Event blocks */}
           {blocks.map(({ event, column, totalColumns, top, height }) => {
             const color = event.color || "#6366f1";
-            const isRecurring = !!event.recurrence_rule;
             const startFmt = format(new Date(event.start_time), "h:mm a");
             const endFmt = format(new Date(event.end_time), "h:mm a");
             const colWidth = `calc((100% - 56px) / ${totalColumns})`;
@@ -335,7 +282,6 @@ export default function DayPanel({ date, events, onClose, onSlotClick, onEventCl
                         style={{ color: "rgba(255,255,255,0.8)", fontSize: "11px", marginTop: "1px" }}
                       >
                         {startFmt} – {endFmt}
-                        {isRecurring && <Repeat size={8} />}
                       </p>
                     )}
                     {height > 60 && event.location && (

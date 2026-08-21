@@ -6,6 +6,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    networks:
+      - cal-internal
     volumes:
       - calendar_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -15,12 +17,16 @@ services:
       retries: 5
 
   backend:
+    container_name: calendar-backend
     build:
       context: ./backend
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - cal-internal
+      - proxy
     environment:
       DATABASE_URL: ${DATABASE_URL}
       SMTP_HOST: ${SMTP_HOST}
@@ -33,24 +39,43 @@ services:
       COOKIE_DOMAIN: ${COOKIE_DOMAIN}
       SECURE_COOKIES: ${SECURE_COOKIES}
       FRONTEND_URL: ${FRONTEND_URL}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     command: uvicorn main:app --host 0.0.0.0 --port 8000
 
   frontend:
+    container_name: calendar-frontend
     build:
       context: ./frontend
       dockerfile: Dockerfile.prod
       args:
         NEXT_PUBLIC_API_URL: ""
-    ports:
-      - "3006:3006"
     restart: unless-stopped
+    environment:
+      HOSTNAME: "0.0.0.0"
     depends_on:
       - backend
+    networks:
+      - cal-internal
+      - proxy
     healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3006/',r=>{process.exit(r.statusCode===200?0:1)})"]
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3006/login',r=>{process.exit(r.statusCode===200?0:1);})"]
       interval: 10s
       timeout: 5s
       retries: 3
+
+networks:
+  cal-internal:
+    name: cal-internal
+  proxy:
+    external: true
 
 volumes:
   calendar_pgdata:

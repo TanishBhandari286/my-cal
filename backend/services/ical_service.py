@@ -35,8 +35,6 @@ def generate_ical(events: list[Event]) -> str:
             ie.add("location", ev.location)
         if ev.meet_link:
             ie.add("url", ev.meet_link)
-        if ev.recurrence_rule:
-            ie.add("rrule", ev.recurrence_rule)
 
         cal.add_component(ie)
 

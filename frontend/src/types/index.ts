@@ -6,6 +6,8 @@ export interface Contact {
   created_at: string;
 }
 
+export type CompletionStatus = "pending" | "completed" | "missed";
+
 export interface Event {
   id: string;
   title: string;
@@ -15,8 +17,7 @@ export interface Event {
   location?: string;
   meet_link?: string;
   color: string;
-  recurrence_rule?: string;
-  recurrence_end?: string;
+  completion_status: CompletionStatus;
   contacts: Contact[];
   created_at: string;
   updated_at?: string;
@@ -36,8 +37,6 @@ export interface EventCreateData {
   location?: string;
   meet_link?: string;
   color?: string;
-  recurrence_rule?: string;
-  recurrence_end?: string;
   contact_ids: string[];
 }
 
@@ -49,8 +48,6 @@ export interface EventUpdateData {
   location?: string;
   meet_link?: string;
   color?: string;
-  recurrence_rule?: string;
-  recurrence_end?: string;
   contact_ids?: string[];
 }
 

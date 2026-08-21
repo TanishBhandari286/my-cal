@@ -12,7 +12,7 @@ import { getEvents } from "../lib/api";
 
 const IST = "Asia/Kolkata";
 
-const AUTH_ROUTES = ["/login", "/signup", "/forgot-password", "/reset-password", "/"];
+const AUTH_ROUTES = ["/login", "/"];
 function isAuthRoute(pathname: string): boolean {
   return AUTH_ROUTES.some((p) => (p === "/" ? pathname === "/" : pathname.startsWith(p)));
 }

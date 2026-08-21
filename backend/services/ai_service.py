@@ -1,4 +1,5 @@
 import json
+import logging
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
@@ -9,6 +10,8 @@ from openai import AsyncOpenAI
 from services.ai_providers import get_provider
 
 IST = pytz.timezone("Asia/Kolkata")
+
+logger = logging.getLogger(__name__)
 
 # ── Tool definitions for OpenAI function calling ────────────────────────────
 
@@ -77,6 +80,59 @@ TOOLS = [
                     "location": {"type": "string", "description": "New location (optional)"},
                 },
                 "required": ["event_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "set_event_completion",
+            "description": (
+                "Mark an existing event as completed (done) or missed. Use this when the user "
+                "says they finished/did something, or that they missed/skipped it. Only events "
+                "that have already started can be marked — never call this for a future event."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "event_id": {"type": "string", "description": "UUID of the event to mark"},
+                    "completion_status": {
+                        "type": "string",
+                        "enum": ["completed", "missed", "pending"],
+                        "description": "'completed' if done, 'missed' if skipped, 'pending' to undo either.",
+                    },
+                },
+                "required": ["event_id", "completion_status"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_backdated_event",
+            "description": (
+                "Create a completed event in the past — for when the user forgot to log something "
+                "they already did. Use this when the user says they 'did X yesterday for N hours', "
+                "'spent the morning on Y', 'worked on Z last night', or any similar backdated report. "
+                "The event will be created with its start/end time in the past and automatically "
+                "marked as completed so it counts toward productivity — no further action needed. "
+                "Do NOT use this for future events — use create_event for those."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Event title. Append #productive if it was work/study related."},
+                    "start_time": {
+                        "type": "string",
+                        "description": "ISO 8601 datetime string in IST for when the activity started, e.g. 2026-07-23T14:00:00+05:30. This will be in the past.",
+                    },
+                    "end_time": {
+                        "type": "string",
+                        "description": "ISO 8601 datetime string in IST for when the activity ended.",
+                    },
+                    "description": {"type": "string", "description": "Optional description of what was done."},
+                },
+                "required": ["title", "start_time", "end_time"],
             },
         },
     },
@@ -219,8 +275,12 @@ async def query_calendar(
         "CAPABILITIES:\n"
         "- Answer questions about existing events\n"
         "- Create new events using the create_event tool\n"
+        "- Log backdated activities using the create_backdated_event tool — for when the user forgot to track\n"
+        "  something they already did. Creates a past event and auto-marks it completed.\n"
         "- Update existing events using the update_event tool (requires the event id from the data)\n"
-        "- Delete events using the delete_event tool (requires the event id from the data)\n\n"
+        "- Delete events using the delete_event tool (requires the event id from the data)\n"
+        "- Mark an event completed or missed using the set_event_completion tool (requires the event id) — "
+        "only for events that have already started; never call it on a future event.\n\n"
         "CONTACTS:\n"
         "- The contacts list contains people the user knows — name, email, and id for each.\n"
         "- When the user says 'schedule a meeting with X' or 'set up a call with X', find X in the contacts list\n"
@@ -262,13 +322,17 @@ async def query_calendar(
     try:
         response = await client.chat.completions.create(
             model=provider_cfg["model"],
-            max_tokens=1024,
+            # A request naming several contacts needs room for: resolved contact_ids,
+            # a full email_subject + email_body per the system prompt's requirements, and
+            # a spoken confirmation — 1024 was getting exhausted before the model finished
+            # (see finish_reason logging below), causing a hard-to-diagnose empty response.
+            max_tokens=4096,
             tools=TOOLS,
             tool_choice="auto",
             messages=messages,
         )
-    except Exception as e:
-        print(f"[AI] {provider_cfg['label']} request failed: {e}")
+    except Exception:
+        logger.exception("%s request failed", provider_cfg["label"])
         return {
             "answer": f"Couldn't reach {provider_cfg['label']} with your API key — check that it's valid in Settings.",
             "tool_calls": [],
@@ -284,7 +348,24 @@ async def query_calendar(
             try:
                 args = json.loads(tc.function.arguments)
             except json.JSONDecodeError:
+                logger.warning(
+                    "Tool call '%s' returned unparseable arguments (finish_reason=%s): %.500r",
+                    tc.function.name, choice.finish_reason, tc.function.arguments,
+                )
                 args = {}
             raw_tool_calls.append({"name": tc.function.name, "args": args})
+
+    if not answer_text and not raw_tool_calls:
+        logger.warning(
+            "%s returned no content and no tool calls (finish_reason=%s) for message: %.300r",
+            provider_cfg["label"], choice.finish_reason, message,
+        )
+        return {
+            "answer": (
+                "I wasn't able to complete that — the request may have been too complex "
+                "for one go. Try again, or split it into a smaller request (e.g. fewer people at once)."
+            ),
+            "tool_calls": [],
+        }
 
     return {"answer": answer_text, "tool_calls": raw_tool_calls}

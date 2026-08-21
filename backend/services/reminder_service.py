@@ -1,14 +1,17 @@
 """Scheduled jobs: pre-meeting reminders and post-meeting thank-you notes."""
 
+import logging
 from datetime import datetime, timedelta
 
 import pytz
 from sqlalchemy import select
 
-from models import Event
+from models import Event, User
 from services.email_service import send_meeting_reminder_email, send_thank_you_email
 
 IST = pytz.timezone("Asia/Kolkata")
+
+logger = logging.getLogger(__name__)
 
 REMINDER_WINDOW_MINUTES = 10
 # If the app was down and misses the window, don't send an awkward late thank-you —
@@ -31,10 +34,38 @@ async def send_pending_reminders(session_factory) -> dict:
         )
         events = result.scalars().all()
 
+        # A reminder is for the calendar owner first and foremost — solo events with
+        # no invited contacts previously got no reminder at all, which defeats the
+        # point of a *personal* calendar reminder.
+        user_ids = {event.user_id for event in events if event.user_id}
+        owners_by_id: dict = {}
+        if user_ids:
+            owners_result = await session.execute(select(User).where(User.id.in_(user_ids)))
+            owners_by_id = {u.id: u for u in owners_result.scalars().all()}
+
         sent = 0
+        failed = 0
         for event in events:
+            all_ok = True
+
+            owner = owners_by_id.get(event.user_id)
+            if owner:
+                ok = send_meeting_reminder_email(
+                    to_email=owner.email,
+                    to_name=owner.name or "there",
+                    title=event.title,
+                    start_time=event.start_time,
+                    meet_link=event.meet_link,
+                    location=event.location,
+                )
+                if ok:
+                    sent += 1
+                else:
+                    failed += 1
+                    all_ok = False
+
             for contact in event.contacts:
-                send_meeting_reminder_email(
+                ok = send_meeting_reminder_email(
                     to_email=contact.email,
                     to_name=contact.name,
                     title=event.title,
@@ -42,12 +73,26 @@ async def send_pending_reminders(session_factory) -> dict:
                     meet_link=event.meet_link,
                     location=event.location,
                 )
-                sent += 1
-            event.pre_meeting_reminder_sent = True
+                if ok:
+                    sent += 1
+                else:
+                    failed += 1
+                    all_ok = False
+
+            if all_ok:
+                event.pre_meeting_reminder_sent = True
+            else:
+                logger.warning(
+                    "Reminder send failed for event '%s' (%s) — will retry next tick.",
+                    event.title, event.id,
+                )
 
         await session.commit()
 
-    return {"events_processed": len(events), "reminders_sent": sent}
+    if failed:
+        logger.error("%d meeting reminder(s) failed to send this tick.", failed)
+
+    return {"events_processed": len(events), "reminders_sent": sent, "reminders_failed": failed}
 
 
 async def send_pending_thank_yous(session_factory) -> dict:
@@ -65,17 +110,36 @@ async def send_pending_thank_yous(session_factory) -> dict:
         events = result.scalars().all()
 
         sent = 0
+        failed = 0
         for event in events:
             if event.end_time > max_age:
+                all_ok = True
                 for contact in event.contacts:
-                    send_thank_you_email(
+                    ok = send_thank_you_email(
                         to_email=contact.email,
                         to_name=contact.name,
                         title=event.title,
                     )
-                    sent += 1
-            event.thank_you_sent = True
+                    if ok:
+                        sent += 1
+                    else:
+                        failed += 1
+                        all_ok = False
+
+                if all_ok:
+                    event.thank_you_sent = True
+                else:
+                    logger.warning(
+                        "Thank-you send failed for event '%s' (%s) — will retry next tick.",
+                        event.title, event.id,
+                    )
+            else:
+                # Too old to bother sending — mark done so it doesn't linger in the query forever.
+                event.thank_you_sent = True
 
         await session.commit()
 
-    return {"events_processed": len(events), "thank_yous_sent": sent}
+    if failed:
+        logger.error("%d thank-you email(s) failed to send this tick.", failed)
+
+    return {"events_processed": len(events), "thank_yous_sent": sent, "thank_yous_failed": failed}

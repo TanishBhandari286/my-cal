@@ -1,8 +1,14 @@
+import logging
 import os
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +22,7 @@ from routers.auth_router import router as auth_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _validate_config()
     scheduler = AsyncIOScheduler(timezone="Asia/Kolkata")
     scheduler.add_job(
         _send_weekly_digest,
@@ -40,6 +47,13 @@ async def lifespan(app: FastAPI):
         id="meeting_thank_yous",
         name="Post-meeting thank-you emails",
     )
+    scheduler.add_job(
+        _sync_google_calendars,
+        "interval",
+        minutes=5,
+        id="google_calendar_sync",
+        name="Two-way Google Calendar sync",
+    )
     scheduler.start()
     yield
     scheduler.shutdown()
@@ -58,6 +72,41 @@ async def _send_meeting_reminders():
 async def _send_meeting_thank_yous():
     from services.reminder_service import send_pending_thank_yous
     await send_pending_thank_yous(async_session)
+
+
+async def _sync_google_calendars():
+    from sqlalchemy import select
+    from models import User
+    from services.google_calendar_service import sync_user_calendar
+
+    async with async_session() as session:
+        result = await session.execute(
+            select(User).where(User.google_refresh_token_encrypted.isnot(None))
+        )
+        users = result.scalars().all()
+
+    for user in users:
+        async with async_session() as session:
+            result = await session.execute(select(User).where(User.id == user.id))
+            fresh_user = result.scalar_one_or_none()
+            if fresh_user:
+                await sync_user_calendar(session, fresh_user)
+
+
+def _validate_config():
+    """Fail fast at startup on missing/malformed secrets instead of 500ing per-request."""
+    import auth as auth_module
+    from services import crypto_service
+
+    try:
+        auth_module._get_key_bytes()
+    except RuntimeError as e:
+        raise RuntimeError(f"Config error: {e}") from e
+
+    try:
+        crypto_service._get_fernet()
+    except RuntimeError as e:
+        raise RuntimeError(f"Config error: {e}") from e
 
 
 app = FastAPI(title="Personal Calendar", version="2.0.0", lifespan=lifespan)

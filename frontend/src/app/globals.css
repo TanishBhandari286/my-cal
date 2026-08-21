@@ -1,7 +1,4 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
+@import "tailwindcss";
 @import "react-big-calendar/lib/css/react-big-calendar.css";
 
 /* ── Google Fonts ── */
@@ -60,7 +57,8 @@ html, body {
   background-color: var(--bg-base);
   color: var(--text-primary);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 15px;
+  font-size: 17px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -195,9 +193,10 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 }
 
 /* ── Events on month grid ── */
+/* Background/border are set per-event via eventStyleGetter's inline style
+   (see CalendarView.tsx) so each event keeps its assigned color — do not
+   hardcode them here with !important. */
 .rbc-event {
-  background: #6366f1 !important;
-  border: none !important;
   border-radius: 5px !important;
   color: #fff !important;
   font-size: 12px;

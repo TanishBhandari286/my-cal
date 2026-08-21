@@ -21,7 +21,10 @@ target_metadata = Base.metadata
 
 
 def get_url():
-    return os.getenv("DATABASE_URL", "postgresql+asyncpg://tanish:changeme@db:5432/calendar")
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        raise RuntimeError("DATABASE_URL is not configured")
+    return url
 
 
 def run_migrations_offline() -> None:

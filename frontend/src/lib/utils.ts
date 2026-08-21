@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { format, parseISO } from "date-fns";
-import { toZonedTime } from "date-fns-tz";
+import { toZonedTime, fromZonedTime } from "date-fns-tz";
 import { twMerge } from "tailwind-merge";
 
 const IST = "Asia/Kolkata";
@@ -16,8 +16,7 @@ export function formatIST(isoString: string, fmt: string = "EEE, dd MMM yyyy 'at
 }
 
 export function toISTISOString(date: Date): string {
-  const ist = toZonedTime(date, IST);
-  return ist.toISOString();
+  return fromZonedTime(date, IST).toISOString();
 }
 
 export function formatTimeRange(startISO: string, endISO: string): string {

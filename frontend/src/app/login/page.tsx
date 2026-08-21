@@ -1,138 +1,62 @@
 "use client";
 
-import { useState, FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Loader2, Eye, EyeOff } from "lucide-react";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import AuthShell from "../../components/auth/AuthShell";
+import { googleLoginUrl } from "../../lib/auth";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48">
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.9 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.1 8 3l5.7-5.7C34.6 6.1 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z" />
+      <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.6 15.9 18.9 13 24 13c3.1 0 5.8 1.1 8 3l5.7-5.7C34.6 6.1 29.6 4 24 4 16.3 4 9.6 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.5 0 10.5-2.1 14.3-5.6l-6.6-5.6C29.6 34.7 27 35.5 24 35.5c-5.3 0-9.7-3.4-11.3-8.1l-6.6 5.1C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.2 5.6l6.6 5.6c-.5.4 7.3-5.4 7.3-15.7 0-1.3-.1-2.7-.4-3.5z" />
+    </svg>
+  );
+}
 
-export default function LoginPage() {
-  const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [shake, setShake] = useState(false);
+function LoginContent() {
+  const searchParams = useSearchParams();
+  const error = searchParams.get("error");
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-
-    try {
-      const res = await fetch(`${API_URL}/api/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-        credentials: "include",
-      });
-
-      if (res.status === 429) {
-        setError("Too many attempts — wait a minute");
-        setShake(true);
-        setTimeout(() => setShake(false), 500);
-        setLoading(false);
-        return;
-      }
-
-      if (!res.ok) {
-        setError("Invalid email or password");
-        setShake(true);
-        setTimeout(() => setShake(false), 500);
-        setLoading(false);
-        return;
-      }
-
-      router.push("/calendar");
-    } catch {
-      setError("Connection failed — is the backend running?");
-      setShake(true);
-      setTimeout(() => setShake(false), 500);
-      setLoading(false);
-    }
-  };
+  const errorMessage =
+    error === "invalid_state" ? "Sign-in session expired — please try again."
+    : error === "google_auth_failed" ? "Google sign-in failed — please try again."
+    : null;
 
   return (
-    <AuthShell
-      title="Welcome back"
-      subtitle="Sign in to your personal calendar"
-      footer={
-        <>
-          Don&apos;t have an account? <Link href="/signup" className="hover:underline" style={{ color: "var(--accent-cyan)" }}>Sign up</Link>
-        </>
-      }
-    >
-      <form onSubmit={handleSubmit} className={`space-y-5 ${shake ? "animate-shake" : ""}`}>
-        <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider" htmlFor="email">
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-            autoFocus
-            disabled={loading}
-            placeholder="you@example.com"
-            className="input-glass w-full px-4 py-3 text-sm disabled:opacity-50"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <label className="block text-xs font-semibold text-text-muted uppercase tracking-wider" htmlFor="password">
-              Password
-            </label>
-            <Link href="/forgot-password" className="text-xs hover:underline" style={{ color: "var(--text-dim)" }}>
-              Forgot password?
-            </Link>
-          </div>
-          <div className="relative">
-            <input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              disabled={loading}
-              placeholder="••••••••"
-              className="input-glass w-full px-4 py-3 pr-11 text-sm disabled:opacity-50"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-dim hover:text-text-muted transition-colors"
-              tabIndex={-1}
-            >
-              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-          </div>
-        </div>
-
-        {error && (
-          <div className="flex items-start gap-2 px-4 py-3 rounded-xl animate-fade-in"
+    <AuthShell title="Welcome back" subtitle="Sign in to your personal calendar">
+      <div className="space-y-5">
+        {errorMessage && (
+          <div className="flex items-start gap-2.5 px-4 py-3.5 rounded-xl animate-fade-in"
             style={{ background: "rgba(244,63,94,0.1)", border: "1px solid rgba(244,63,94,0.25)" }}>
-            <div className="w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0" style={{ background: "var(--accent-red)" }} />
-            <p className="text-sm" style={{ color: "var(--accent-red)" }}>{error}</p>
+            <div className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0" style={{ background: "var(--accent-red)" }} />
+            <p className="text-sm" style={{ color: "var(--accent-red)" }}>{errorMessage}</p>
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={loading || !email || !password}
-          className="btn-primary w-full py-3.5 text-sm flex items-center justify-center gap-2"
+        <a
+          href={googleLoginUrl()}
+          className="flex items-center justify-center gap-3 w-full py-4 text-base font-semibold rounded-xl transition-transform hover:scale-[1.01] active:scale-[0.99]"
+          style={{ background: "#ffffff", color: "#171717", boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }}
         >
-          {loading
-            ? <><Loader2 size={16} className="animate-spin" /> Signing in...</>
-            : "Sign In"
-          }
-        </button>
-      </form>
+          <GoogleIcon />
+          Sign in with Google
+        </a>
+
+        <p className="text-center text-sm text-text-dim leading-relaxed">
+          Signing in also connects your Google Calendar, so events stay in sync both ways.
+        </p>
+      </div>
     </AuthShell>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginContent />
+    </Suspense>
   );
 }

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useSidebar } from "./SidebarContext";
 import { logout, getMe } from "../../lib/auth";
+import { CalendarMark } from "../../lib/logo";
 
 const navItems = [
   { href: "/calendar",         label: "Calendar",     icon: Calendar,   color: "#6366f1" },
@@ -22,9 +23,13 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { open, toggle } = useSidebar();
   const [email, setEmail] = useState<string | null>(null);
+  const [picture, setPicture] = useState<string | null>(null);
 
   useEffect(() => {
-    getMe().then((me) => setEmail(me?.email ?? null));
+    getMe().then((me) => {
+      setEmail(me?.email ?? null);
+      setPicture(me?.picture ?? null);
+    });
   }, []);
 
   const initials = email ? email.slice(0, 2).toUpperCase() : "··";
@@ -55,11 +60,8 @@ export default function Sidebar() {
           style={{ borderBottom: "1px solid var(--border-subtle)" }}
         >
           {/* Logo icon — always visible */}
-          <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-            style={{ background: "var(--gradient-primary)" }}
-          >
-            <Calendar size={16} className="text-white" />
+          <div className="flex-shrink-0">
+            <CalendarMark size={32} />
           </div>
 
           {/* App name — only when open */}
@@ -226,12 +228,22 @@ export default function Sidebar() {
               justifyContent: open ? "flex-start" : "center",
             }}
           >
-            <div
-              className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0"
-              style={{ background: "var(--gradient-primary)" }}
-            >
-              {initials}
-            </div>
+            {picture ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={picture}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-full flex-shrink-0 object-cover"
+              />
+            ) : (
+              <div
+                className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0"
+                style={{ background: "var(--gradient-primary)" }}
+              >
+                {initials}
+              </div>
+            )}
             <div
               className="overflow-hidden"
               style={{

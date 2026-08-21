@@ -2,9 +2,83 @@
 
 import { useEffect, useState, FormEvent, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Trash2, ExternalLink, Sparkles, Waves, Check, type LucideIcon } from "lucide-react";
-import { getApiKeyStatus, setApiKey, deleteApiKey, type ApiKeyStatus, type AIProvider } from "../../../lib/api";
+import { Loader2, Trash2, ExternalLink, Sparkles, Waves, Check, RefreshCw, CalendarCheck2, type LucideIcon } from "lucide-react";
+import {
+  getApiKeyStatus, setApiKey, deleteApiKey, type ApiKeyStatus, type AIProvider,
+  getGoogleCalendarStatus, syncGoogleCalendarNow, type GoogleCalendarStatus,
+} from "../../../lib/api";
 import { useToast } from "../../../components/Toaster";
+
+function GoogleCalendarCard() {
+  const { toast } = useToast();
+  const [status, setStatus] = useState<GoogleCalendarStatus | null>(null);
+  const [syncing, setSyncing] = useState(false);
+
+  const load = async () => {
+    try {
+      setStatus(await getGoogleCalendarStatus());
+    } catch {}
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      const result = await syncGoogleCalendarNow();
+      toast(`Synced — ${result.pushed} pushed, ${result.pulled} pulled`, "success");
+      await load();
+    } catch {
+      toast("Sync failed", "error");
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  if (!status) return null;
+
+  return (
+    <div
+      className="rounded-2xl p-6 mb-6"
+      style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+            style={{ background: "rgba(66,133,244,0.15)", border: "1px solid rgba(66,133,244,0.35)" }}
+          >
+            <CalendarCheck2 size={18} style={{ color: "#4285F4" }} />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-text-primary">Google Calendar</p>
+            <p className="text-xs text-text-dim">
+              {status.connected
+                ? status.last_synced_at
+                  ? `Last synced ${new Date(status.last_synced_at).toLocaleString()}`
+                  : "Connected — sync pending"
+                : "Not connected"}
+            </p>
+          </div>
+        </div>
+
+        {status.connected && (
+          <button
+            onClick={handleSync}
+            disabled={syncing}
+            className="flex items-center gap-2 text-sm px-4 py-2 rounded-xl transition-colors disabled:opacity-50"
+            style={{ color: "var(--text-secondary)", border: "1px solid var(--border-subtle)" }}
+          >
+            <RefreshCw size={14} className={syncing ? "animate-spin" : ""} />
+            Sync now
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 const PROVIDERS: Record<AIProvider, {
   label: string;
@@ -142,6 +216,8 @@ function ApiKeySettings() {
             : "Choose a provider and add your own key for the AI assistant and weekly recap."}
         </p>
       </div>
+
+      <GoogleCalendarCard />
 
       <div
         className="rounded-2xl p-6"

@@ -45,19 +45,30 @@ def compute_insights(events, now: datetime | None = None) -> dict:
         e = to_ist(ev.end_time)
         return max((e - s).total_seconds() / 3600, 0)
 
+    # All-day / deadline-style entries (e.g. "cc bill" spanning midnight-to-midnight)
+    # aren't actually scheduled hours — exclude them from every hour-based aggregate
+    # so a single 24h placeholder can't blow up "hours this week".
+    ALL_DAY_THRESHOLD_H = 20
+
+    def is_all_day(ev):
+        return duration_h(ev) >= ALL_DAY_THRESHOLD_H
+
+    def timed_duration_h(ev):
+        return 0.0 if is_all_day(ev) else duration_h(ev)
+
     # ── This week stats ────────────────────────────────────
     this_week_events = [
         ev for ev in events
         if start_of_week <= to_ist(ev.start_time).date() <= end_of_week
     ]
-    this_week_hours = sum(duration_h(ev) for ev in this_week_events)
+    this_week_hours = sum(timed_duration_h(ev) for ev in this_week_events)
 
     # ── Today stats ────────────────────────────────────────
     today_events = [
         ev for ev in events
         if to_ist(ev.start_time).date() == today
     ]
-    today_hours = sum(duration_h(ev) for ev in today_events)
+    today_hours = sum(timed_duration_h(ev) for ev in today_events)
     upcoming_today = [
         ev for ev in today_events
         if to_ist(ev.start_time) >= now
@@ -65,13 +76,13 @@ def compute_insights(events, now: datetime | None = None) -> dict:
 
     # ── All-time stats ─────────────────────────────────────
     total_events = len(events)
-    total_hours  = sum(duration_h(ev) for ev in events)
+    total_hours  = sum(timed_duration_h(ev) for ev in events)
 
     # ── Weekly hours for sparkline (last 8 weeks) ──────────
     weekly_hours = []
     for ws, we in weeks:
         h = sum(
-            duration_h(ev) for ev in events
+            timed_duration_h(ev) for ev in events
             if ws <= to_ist(ev.start_time).date() <= we
         )
         weekly_hours.append(round(h, 2))
@@ -80,21 +91,24 @@ def compute_insights(events, now: datetime | None = None) -> dict:
     hours_by_dow = [0.0] * 7
     for ev in events:
         dow = to_ist(ev.start_time).weekday()
-        hours_by_dow[dow] += duration_h(ev)
+        hours_by_dow[dow] += timed_duration_h(ev)
     hours_by_dow = [round(h, 2) for h in hours_by_dow]
 
     # ── Hours by hour of day (for heatmap) ────────────────
     activity_by_hour = [0.0] * 24
     for ev in events:
         hour = to_ist(ev.start_time).hour
-        activity_by_hour[hour] += duration_h(ev)
+        activity_by_hour[hour] += timed_duration_h(ev)
     activity_by_hour = [round(h, 2) for h in activity_by_hour]
 
-    # ── Events per month (last 6) ──────────────────────────
+    # ── Events per month (last 6 calendar months) ─────────
     events_by_month = {}
     for i in range(5, -1, -1):
-        m = (now.replace(day=1) - timedelta(days=i * 28)).replace(day=1)
-        key = m.strftime("%b")
+        # Walk back by calendar month (handles 28/30/31-day months and year wrap).
+        idx = now.year * 12 + (now.month - 1) - i
+        y, m = divmod(idx, 12)
+        m += 1
+        key = datetime(y, m, 1).strftime("%b")
         events_by_month[key] = 0
     for ev in events:
         s = to_ist(ev.start_time)
@@ -110,7 +124,7 @@ def compute_insights(events, now: datetime | None = None) -> dict:
 
     # ── Peak hour ─────────────────────────────────────────
     peak_hour_idx = activity_by_hour.index(max(activity_by_hour)) if any(activity_by_hour) else 9
-    peak_hour_label = datetime(2000, 1, 1, peak_hour_idx).strftime("%-I %p")
+    peak_hour_label = datetime(2000, 1, 1, peak_hour_idx).strftime("%I %p").lstrip("0")
 
     # ── Avg events / week (last 8 weeks, excluding empty) ──
     non_zero = [w for w in weekly_hours if w > 0]
@@ -120,26 +134,66 @@ def compute_insights(events, now: datetime | None = None) -> dict:
     def is_productive(ev):
         return "#productive" in (ev.title or "").lower()
 
+    # Only ticked (completed) events count toward productivity — scheduling a
+    # #productive task isn't enough, the user has to actually mark it done.
+    def is_completed(ev):
+        return ev.completion_status == "completed"
+
+    def is_missed(ev):
+        return ev.completion_status == "missed"
+
     # ── Productivity scoring ───────────────────────────────
-    # Duration-based: 60 min = 10%, 30 min = 5%
-    # Daily score capped at 100, weekly score uncapped
+    # 1 point per hour — so an 80-cap ring (weekly, procrastination) only
+    # fills to 100% at 80 hours, matching the same 80h scale as the
+    # "Hours This Week" ring, instead of overfilling at 10 points/hour.
     def prod_score(total_minutes):
-        return round((total_minutes / 60) * 10, 1)
+        return round(total_minutes / 60, 1)
 
-    productive_today = [ev for ev in today_events if is_productive(ev)]
-    productive_today_min = sum(duration_h(ev) * 60 for ev in productive_today)
-    daily_score = min(prod_score(productive_today_min), 100)
+    # Daily score fills to 100 at a fixed 8h/day productive target — e.g. a single
+    # 1h productive event contributes 12.5 points (100 / 8h), not a full 12.5%
+    # of an unrelated scale.
+    DAILY_TARGET_MIN = 8 * 60
 
-    productive_this_week = [ev for ev in this_week_events if is_productive(ev)]
-    productive_week_min = sum(duration_h(ev) * 60 for ev in productive_this_week)
+    productive_today = [ev for ev in today_events if is_productive(ev) and is_completed(ev)]
+    productive_today_min = sum(timed_duration_h(ev) * 60 for ev in productive_today)
+    daily_score = min(round(productive_today_min / DAILY_TARGET_MIN * 100, 1), 100)
+
+    productive_this_week = [ev for ev in this_week_events if is_productive(ev) and is_completed(ev)]
+    productive_week_min = sum(timed_duration_h(ev) * 60 for ev in productive_this_week)
     weekly_score = prod_score(productive_week_min)
 
-    productive_all_time = len([ev for ev in events if is_productive(ev)])
+    productive_all_time = len([ev for ev in events if is_productive(ev) and is_completed(ev)])
+
+    # Hours actually completed this week (ticked done) — distinct from this_week_hours,
+    # which counts everything scheduled regardless of completion.
+    completed_week_hours = sum(timed_duration_h(ev) for ev in this_week_events if is_completed(ev))
+
+    # ── Procrastination score ──────────────────────────────
+    # Crossed (missed) events this week, same duration-based formula, capped at 80.
+    missed_this_week = [ev for ev in this_week_events if is_missed(ev)]
+    missed_week_min = sum(timed_duration_h(ev) * 60 for ev in missed_this_week)
+    procrastination_score = min(prod_score(missed_week_min), 80)
+
+    # ── Productive streak ──────────────────────────────────
+    # Consecutive days (walking back from today) with at least one completed
+    # #productive event. Today doesn't break the streak until it's over — if
+    # today doesn't qualify yet, start counting from yesterday instead.
+    productive_days = {
+        to_ist(ev.start_time).date()
+        for ev in events
+        if is_productive(ev) and is_completed(ev)
+    }
+    streak_day = today if today in productive_days else today - timedelta(days=1)
+    productive_streak_days = 0
+    while streak_day in productive_days:
+        productive_streak_days += 1
+        streak_day -= timedelta(days=1)
 
     return {
         "this_week": {
             "events": len(this_week_events),
             "hours": round(this_week_hours, 1),
+            "completed_hours": round(completed_week_hours, 1),
         },
         "today": {
             "events": len(today_events),
@@ -152,10 +206,14 @@ def compute_insights(events, now: datetime | None = None) -> dict:
         },
         "daily_productivity_score": daily_score,
         "weekly_productivity_score": weekly_score,
+        "procrastination_score": procrastination_score,
         "productive_today_min": round(productive_today_min),
         "productive_week_min": round(productive_week_min),
+        "missed_week_min": round(missed_week_min),
         "productive_this_week": len(productive_this_week),
         "productive_all_time": productive_all_time,
+        "missed_this_week": len(missed_this_week),
+        "productive_streak_days": productive_streak_days,
         "avg_weekly_hours": avg_weekly_hours,
         "busiest_day": busiest_day,
         "peak_hour": peak_hour_label,

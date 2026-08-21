@@ -1,5 +1,7 @@
 """Weekly digest email service — AI-written recap (BYOK) with a plain-stats fallback."""
 
+import json
+import logging
 import os
 import smtplib
 from collections import defaultdict
@@ -21,16 +23,19 @@ from services.crypto_service import decrypt
 
 IST = pytz.timezone("Asia/Kolkata")
 
+logger = logging.getLogger(__name__)
+
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
 def _get_week_range():
-    """Get Monday 00:00 to Sunday 23:59 of the current week in IST."""
+    """Get Monday 00:00 to Sunday 23:59 of the previous week in IST."""
     now = datetime.now(IST)
-    monday = now - timedelta(days=now.weekday())
-    monday = monday.replace(hour=0, minute=0, second=0, microsecond=0)
-    sunday = monday + timedelta(days=6, hours=23, minutes=59, seconds=59)
-    return monday, sunday
+    this_monday = now - timedelta(days=now.weekday())
+    this_monday = this_monday.replace(hour=0, minute=0, second=0, microsecond=0)
+    prev_monday = this_monday - timedelta(days=7)
+    prev_sunday = prev_monday + timedelta(days=6, hours=23, minutes=59, seconds=59)
+    return prev_monday, prev_sunday
 
 
 def _to_ist(dt):
@@ -39,6 +44,22 @@ def _to_ist(dt):
 
 def _duration_h(ev: Event) -> float:
     return max((ev.end_time - ev.start_time).total_seconds() / 3600, 0)
+
+
+def _is_productive(ev: Event) -> bool:
+    return "#productive" in (ev.title or "").lower()
+
+
+def _is_completed(ev: Event) -> bool:
+    return ev.completion_status == "completed"
+
+
+def _is_missed(ev: Event) -> bool:
+    return ev.completion_status == "missed"
+
+
+def _format_hours(h: float) -> str:
+    return str(int(h)) if h == int(h) else f"{h:.1f}"
 
 
 async def _generate_ai_recap(api_key: str, metrics: dict, provider: str = "openai") -> Optional[str]:
@@ -52,13 +73,17 @@ async def _generate_ai_recap(api_key: str, metrics: dict, provider: str = "opena
             "no greeting, no sign-off) that interpret the numbers — call out patterns, productivity, or "
             "notable focus areas, and gently note anything worth attention. Don't just restate the "
             "numbers verbatim.\n\n"
+            "Always ground the recap in the three headline numbers: `productive_hours_this_week`, "
+            "`procrastination_hours_this_week` (hours of missed/crossed-off events), and "
+            "`meetings_attended_this_week` — weave them into the narrative naturally rather than "
+            "listing them.\n\n"
             "`activity_breakdown` lists this week's events by title with hours spent and whether they "
             "were marked productive — use it to call out SPECIFIC topics by name where it's genuinely "
             "notable (highest hours, a clear focus area, or a streak), e.g. 'Great work studying "
             "Kubernetes for 8 hours this week.' Only name topics that are actually in the data — never "
             "invent or guess at ones that aren't listed. If nothing stands out, it's fine to speak more "
             "generally instead of forcing a callout.\n\n"
-            f"Metrics: {metrics}"
+            f"Metrics: {json.dumps(metrics)}"
         )
         response = await client.chat.completions.create(
             model=provider_cfg["model"],
@@ -66,12 +91,49 @@ async def _generate_ai_recap(api_key: str, metrics: dict, provider: str = "opena
             messages=[{"role": "user", "content": prompt}],
         )
         return response.choices[0].message.content.strip()
-    except Exception as e:
-        print(f"[DIGEST] AI recap generation failed: {e}")
+    except Exception:
+        logger.exception("AI recap generation failed")
         return None
 
 
-def _build_digest_html(week_events: List[Event], monday: datetime, sunday: datetime, ai_summary: Optional[str]) -> str:
+def _build_fallback_summary(
+    productive_hours: float,
+    procrastination_hours: float,
+    meetings_count: int,
+    streak_days: int,
+    busiest_day: str,
+) -> str:
+    """A warm, templated recap for users without a BYOK AI key — no raw-stats dump."""
+    sentences = []
+
+    if productive_hours > 0:
+        streak_bit = f", part of a {streak_days}-day streak" if streak_days >= 2 else ""
+        sentences.append(f"You put in {_format_hours(productive_hours)}h of focused, productive work this week{streak_bit}.")
+    else:
+        sentences.append("No productive hours were logged this week — a quieter week, or maybe just an untracked one.")
+
+    if meetings_count > 0:
+        sentences.append(f"You attended {meetings_count} meeting{'s' if meetings_count != 1 else ''}, with {busiest_day}s your busiest day.")
+    else:
+        sentences.append(f"No meetings this week — {busiest_day} was your busiest day overall.")
+
+    if procrastination_hours > 0:
+        sentences.append(f"{_format_hours(procrastination_hours)}h worth of plans slipped by unmarked as missed — worth a look at what's piling up.")
+    else:
+        sentences.append("Nothing was left undone — everything scheduled got a clear tick or cross.")
+
+    return " ".join(sentences)
+
+
+def _build_digest_html(
+    week_events: List[Event],
+    monday: datetime,
+    sunday: datetime,
+    summary: str,
+    productive_hours: float,
+    procrastination_hours: float,
+    meetings_count: int,
+) -> str:
     """Build the HTML weekly digest email body."""
     events_by_day = defaultdict(list)
     total_hours = 0.0
@@ -123,12 +185,30 @@ def _build_digest_html(week_events: List[Event], monday: datetime, sunday: datet
 
     total_hours_display = int(total_hours) if total_hours == int(total_hours) else round(total_hours, 1)
 
-    ai_block = ""
-    if ai_summary:
-        ai_block = f"""
+    def _stat_card(value: str, label: str, color: str) -> str:
+        return f"""
+            <td width="33.33%" style="padding:16px 8px;text-align:center">
+                <p style="color:{color};font-size:26px;font-weight:800;margin:0;letter-spacing:-0.5px">{value}</p>
+                <p style="color:#7a7a7a;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin:4px 0 0">{label}</p>
+            </td>"""
+
+    stats_row = f"""
     <tr>
-        <td style="padding:0 40px 20px">
-            <p style="color:#d4d4d4;font-size:14px;line-height:1.65;margin:0">{ai_summary}</p>
+        <td style="padding:8px 32px 4px">
+            <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                    {_stat_card(f"{_format_hours(productive_hours)}h", "Productive hours", "#4ade80")}
+                    {_stat_card(f"{_format_hours(procrastination_hours)}h", "Procrastinated", "#f87171")}
+                    {_stat_card(str(meetings_count), "Meetings attended" if meetings_count != 1 else "Meeting attended", "#60a5fa")}
+                </tr>
+            </table>
+        </td>
+    </tr>"""
+
+    summary_block = f"""
+    <tr>
+        <td style="padding:8px 40px 20px">
+            <p style="color:#d4d4d4;font-size:14px;line-height:1.65;margin:0">{summary}</p>
         </td>
     </tr>"""
 
@@ -144,7 +224,13 @@ def _build_digest_html(week_events: List[Event], monday: datetime, sunday: datet
             </p>
         </td>
     </tr>
-    {ai_block}
+    {stats_row}
+    <tr>
+        <td style="padding:12px 40px 0">
+            <div style="border-top:1px solid #232323"></div>
+        </td>
+    </tr>
+    {summary_block}
     {''.join(day_rows)}
     <tr>
         <td style="padding:24px 40px;border-top:1px solid #232323;text-align:center">
@@ -175,7 +261,7 @@ async def generate_and_send_weekly_digest_for_user(session: AsyncSession, user: 
     email_from = os.getenv("EMAIL_FROM", smtp_user)
 
     if not smtp_user or not smtp_password:
-        print("[DIGEST] SMTP not configured; skipping.")
+        logger.warning("SMTP not configured; skipping weekly digest for %s.", user.email)
         return {"status": "skipped", "events_count": 0}
 
     monday, sunday = _get_week_range()
@@ -189,43 +275,75 @@ async def generate_and_send_weekly_digest_for_user(session: AsyncSession, user: 
     all_events = result.scalars().all()
     week_events = [ev for ev in all_events if monday <= _to_ist(ev.start_time) <= sunday]
 
-    ai_summary = None
+    metrics = compute_insights(all_events, now=now_ist)
+
+    # The three headline numbers the user actually wants at a glance, instead of
+    # a raw per-event list: hours of completed #productive work, hours of missed
+    # (crossed-off) plans, and how many contact-having events actually happened.
+    now_ist = datetime.now(IST)
+    productive_hours = sum(_duration_h(ev) for ev in week_events if _is_productive(ev) and _is_completed(ev))
+    procrastination_hours = sum(_duration_h(ev) for ev in week_events if _is_missed(ev))
+    meetings_attended = [
+        ev for ev in week_events
+        if ev.contacts and _to_ist(ev.start_time) <= now_ist and not _is_missed(ev)
+    ]
+    meetings_count = len(meetings_attended)
+
+    # Week-scoped metrics must describe the *previous* week (the digest's subject),
+    # not the just-started current week. compute_insights() returns current-week
+    # numbers when given all events, so derive these from week_events directly.
+    week_metrics = compute_insights(week_events, now=sunday)
+    week_busiest_day = week_metrics["busiest_day"]
+    week_peak_hour = week_metrics["peak_hour"]
+    week_productivity_score = week_metrics["weekly_productivity_score"]
+
+    # Sum hours per topic (event title, #productive tag stripped) so the AI can call
+    # out specific activities by name — e.g. "8 hours studying Kubernetes" — instead of
+    # only ever seeing aggregate counts.
+    topic_hours: dict[str, dict] = {}
+    for ev in week_events:
+        title = (ev.title or "Untitled").replace("#productive", "").strip()
+        entry = topic_hours.setdefault(title, {"hours": 0.0, "productive": _is_productive(ev)})
+        entry["hours"] += _duration_h(ev)
+    activity_breakdown = sorted(
+        [
+            {"title": title, "hours": round(data["hours"], 1), "productive": data["productive"]}
+            for title, data in topic_hours.items()
+        ],
+        key=lambda a: a["hours"],
+        reverse=True,
+    )
+
+    summary = None
     if user.ai_api_key_encrypted:
-        metrics = compute_insights(all_events)
-
-        # Sum hours per topic (event title, #productive tag stripped) so the AI can call
-        # out specific activities by name — e.g. "8 hours studying Kubernetes" — instead of
-        # only ever seeing aggregate counts.
-        topic_hours: dict[str, dict] = {}
-        for ev in week_events:
-            title = (ev.title or "Untitled").replace("#productive", "").strip()
-            is_productive = "#productive" in (ev.title or "").lower()
-            entry = topic_hours.setdefault(title, {"hours": 0.0, "productive": is_productive})
-            entry["hours"] += _duration_h(ev)
-        activity_breakdown = sorted(
-            [
-                {"title": title, "hours": round(data["hours"], 1), "productive": data["productive"]}
-                for title, data in topic_hours.items()
-            ],
-            key=lambda a: a["hours"],
-            reverse=True,
-        )
-
         trimmed_metrics = {
+            "productive_hours_this_week": round(productive_hours, 1),
+            "procrastination_hours_this_week": round(procrastination_hours, 1),
+            "meetings_attended_this_week": meetings_count,
             "events_this_week": len(week_events),
             "hours_this_week": round(sum(_duration_h(ev) for ev in week_events), 1),
             "activity_breakdown": activity_breakdown,
-            "busiest_day": metrics["busiest_day"],
-            "peak_hour": metrics["peak_hour"],
-            "weekly_productivity_score": metrics["weekly_productivity_score"],
+            "busiest_day": week_busiest_day,
+            "peak_hour": week_peak_hour,
+            "weekly_productivity_score": week_productivity_score,
             "avg_weekly_hours_last_8_weeks": metrics["avg_weekly_hours"],
-            "productive_events_this_week": metrics["productive_this_week"],
+            "productive_streak_days": metrics["productive_streak_days"],
             "all_time_hours": metrics["all_time"]["hours"],
         }
         api_key = decrypt(user.ai_api_key_encrypted)
-        ai_summary = await _generate_ai_recap(api_key, trimmed_metrics, user.ai_provider)
+        summary = await _generate_ai_recap(api_key, trimmed_metrics, user.ai_provider)
 
-    html_body = _build_digest_html(week_events, monday, sunday, ai_summary)
+    used_ai_summary = summary is not None
+    if summary is None:
+        summary = _build_fallback_summary(
+            productive_hours, procrastination_hours, meetings_count,
+            metrics["productive_streak_days"], week_busiest_day,
+        )
+
+    html_body = _build_digest_html(
+        week_events, monday, sunday, summary,
+        productive_hours, procrastination_hours, meetings_count,
+    )
     subject = f"Your week in review — {monday.strftime('%a %d %b')}"
 
     msg = MIMEMultipart("alternative")
@@ -239,11 +357,13 @@ async def generate_and_send_weekly_digest_for_user(session: AsyncSession, user: 
             server.starttls()
             server.login(smtp_user, smtp_password)
             server.sendmail(email_from, user.email, msg.as_string())
-        print(f"[DIGEST] Weekly digest sent to {user.email} — {len(week_events)} events"
-              f"{' (AI recap)' if ai_summary else ''}")
+        logger.info(
+            "Weekly digest sent to %s — %d events%s",
+            user.email, len(week_events), " (AI recap)" if used_ai_summary else "",
+        )
         return {"status": "sent", "events_count": len(week_events)}
-    except Exception as e:
-        print(f"[DIGEST] Failed to send to {user.email}: {e}")
+    except Exception:
+        logger.exception("Failed to send weekly digest to %s", user.email)
         return {"status": "failed", "events_count": len(week_events)}
 
 
@@ -262,5 +382,14 @@ async def send_weekly_digests_for_all_users(session_factory) -> dict:
         async with session_factory() as session:
             outcome = await generate_and_send_weekly_digest_for_user(session, user)
         results.append({"user": user.email, **outcome})
+
+    failed = [r for r in results if r["status"] == "failed"]
+    if failed:
+        logger.error(
+            "Weekly digest run: %d/%d users failed: %s",
+            len(failed), len(results), ", ".join(r["user"] for r in failed),
+        )
+    else:
+        logger.info("Weekly digest run: %d/%d users sent successfully.", len(results), len(results))
 
     return {"users_processed": len(results), "results": results}

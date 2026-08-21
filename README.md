@@ -43,17 +43,38 @@ docker compose exec backend alembic revision --autogenerate -m "description"
 | ENCRYPTION_KEY | Fernet key used to encrypt each user's BYOK OpenAI key at rest — generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
 | COOKIE_DOMAIN | Cookie domain (localhost for dev) |
 | SECURE_COOKIES | Set to true for HTTPS, false for local HTTP dev |
-| FRONTEND_URL | Frontend URL for CORS |
+| FRONTEND_URL | Frontend URL for CORS and for building the Google OAuth redirect URI |
+| GOOGLE_CLIENT_ID | OAuth client ID from Google Cloud Console |
+| GOOGLE_CLIENT_SECRET | OAuth client secret from Google Cloud Console |
+| GOOGLE_REDIRECT_URI | Optional override; defaults to `{FRONTEND_URL}/api/auth/google/callback` |
 
-There's no server-wide OpenAI key — each user brings their own (BYOK) after signing up,
-added via the Settings page. Only OpenAI keys are supported today.
+There's no server-wide OpenAI key — each user brings their own (BYOK) after signing in,
+choosing OpenAI or DeepSeek from the Settings page.
 
 ## Accounts
 
-Sign up at `/signup` with an email and password (no verification step). The very first
-account ever created automatically inherits any pre-existing events/contacts in the
-database. Forgot-password sends a 6-digit code to the account's email via the configured
-SMTP settings.
+Sign-in is Google-only — there's no email/password. The OAuth consent screen requests
+Calendar access as part of sign-in itself, so every account gets two-way Google Calendar
+sync automatically (see below), with no separate "connect calendar" step. The OAuth
+consent screen and client ID have to be created manually in the
+[Google Cloud Console](https://console.cloud.google.com/apis/credentials) — gcloud has no
+CLI surface for that part. Signing in with an email that already has an account (e.g. one
+created before Google sign-in existed) links to that same account rather than creating a
+duplicate.
+
+## Google Calendar sync
+
+Two-way sync against the user's primary Google Calendar:
+- **App → Google**: creating/editing/deleting an event pushes to Google immediately.
+- **Google → App**: a background job polls every 5 minutes using the Calendar API's
+  incremental `syncToken`, pulling in anything created, changed, or deleted natively in
+  Google Calendar. Events with attendees are matched against saved Contacts by email.
+- The invite/update/cancellation emails this app sends are scoped to events created or
+  edited *through the app* — Google already notifies attendees for events created
+  natively there. The 10-minute reminder and post-meeting thank-you emails apply either
+  way, as long as the attendee matches a saved Contact.
+- Known limitation: no de-duplication on first connect — if the "same" meeting already
+  exists on both sides before ever syncing, it'll show up twice rather than being merged.
 
 ## Deploying to VPS
 
@@ -104,17 +125,17 @@ server {
 ## API Endpoints
 
 ### Auth
-- `POST /api/auth/signup` — Create an account (email + password), sets session cookie
-- `POST /api/auth/login` — Login (email + password), sets session cookie
+- `GET /api/auth/google/login` — Redirects to Google's OAuth consent screen
+- `GET /api/auth/google/callback` — Handles the OAuth redirect, signs in, sets session cookie
 - `POST /api/auth/logout` — Clears session cookie
 - `GET /api/auth/me` — Returns current user info (refreshes session)
-- `POST /api/auth/forgot-password` — Emails a 6-digit reset code
-- `POST /api/auth/reset-password` — Verifies the code and sets a new password
 
 ### Settings
-- `GET /api/settings/api-key` — Whether a BYOK OpenAI key is stored, masked
-- `PUT /api/settings/api-key` — Store/replace the user's OpenAI key
+- `GET /api/settings/api-key` — Whether a BYOK key is stored, masked, and which provider
+- `PUT /api/settings/api-key` — Store/replace the user's OpenAI or DeepSeek key
 - `DELETE /api/settings/api-key` — Remove the stored key
+- `GET /api/settings/google-calendar` — Connection status + last synced time
+- `POST /api/settings/google-calendar/sync-now` — Manually trigger a sync
 
 ### Health
 - `GET /health` — Service health check

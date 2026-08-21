@@ -12,18 +12,17 @@ if [ ! -f .env ]; then
 fi
 
 echo "→ Building and starting containers..."
-docker compose up -d --build
+docker compose -f docker-compose.prod.yml up -d --build
 
 echo "→ Waiting for backend to be ready..."
-until curl -s http://localhost:8000/health > /dev/null 2>&1; do
+until docker compose -f docker-compose.prod.yml exec -T backend python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)" > /dev/null 2>&1; do
     sleep 2
 done
 
 echo "→ Running database migrations..."
-docker compose exec backend alembic upgrade head
+docker compose -f docker-compose.prod.yml exec -T backend alembic upgrade head
 
 echo ""
 echo "✓ All services up"
-echo "  Frontend: http://localhost:3000"
-echo "  Backend:  http://localhost:8000"
-echo "  Sign up at /signup to create the first account"
+echo "  App: https://cal.tanish.cloud"
+echo "  Sign in with Google to create your account"
