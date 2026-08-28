@@ -41,3 +41,9 @@ export function getInitials(name: string): string {
     .toUpperCase()
     .slice(0, 2);
 }
+
+/** Deterministic avatar background color from a name — same person, same color, everywhere. */
+export function avatarColor(name: string): string {
+  const hue = (name.charCodeAt(0) * 37 + (name.charCodeAt(1) || 0) * 7) % 360;
+  return `hsl(${hue}, 55%, 35%)`;
+}

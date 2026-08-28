@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Sparkles, CheckCircle, Trash2, PenLine, User, Zap, Calendar, Clock, ArrowUp, MessageSquarePlus, AlertTriangle, XCircle } from "lucide-react";
 import { queryAI, confirmAiAction, getChatHistory, clearChatHistory, getContacts, type AIAction } from "../../lib/api";
-import { cn } from "../../lib/utils";
+import { cn, avatarColor } from "../../lib/utils";
 import type { AIMessage, Contact } from "../../types";
 
 /* ─── @mention detection ─────────────────────────────────────────────────
@@ -20,11 +20,6 @@ function getActiveMention(text: string, cursor: number): { start: number; query:
   const charBefore = atIndex > 0 ? upToCursor[atIndex - 1] : "";
   if (charBefore && !/\s/.test(charBefore)) return null;
   return { start: atIndex, query };
-}
-
-function avatarColor(name: string) {
-  const hue = (name.charCodeAt(0) * 37 + (name.charCodeAt(1) || 0) * 7) % 360;
-  return `hsl(${hue}, 55%, 35%)`;
 }
 
 /* ─── Suggestion chips ───────────────────────────────────────────────── */
