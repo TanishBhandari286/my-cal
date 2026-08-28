@@ -17,12 +17,17 @@
   --border-subtle: #1a1a1a;
   --border-bright: #404040;
 
-  /* Accents — vibrant, pop against black */
-  --accent-primary:   #6366f1;
-  --accent-secondary: #a78bfa;
-  --accent-blue:      #60a5fa;
-  --accent-purple:    #a78bfa;
-  --accent-cyan:      #22d3ee;
+  /* Accents — the same indigo/emerald duo as the email templates and landing
+     page. accent-secondary/-purple/-cyan are kept as aliases (rather than
+     removed) so every existing call site collapses onto the two-color
+     signature without a file-by-file hunt; accent-red/-orange/-pink/-yellow
+     stay separate since they carry status meaning (destructive, warning),
+     never brand identity. */
+  --accent-primary:   #818cf8;
+  --accent-secondary: #34d399;
+  --accent-blue:      #818cf8;
+  --accent-purple:    #34d399;
+  --accent-cyan:      #34d399;
   --accent-green:     #34d399;
   --accent-red:       #f87171;
   --accent-orange:    #fb923c;
@@ -30,8 +35,8 @@
   --accent-yellow:    #fbbf24;
 
   /* Gradients */
-  --gradient-primary: linear-gradient(135deg, #6366f1 0%, #a78bfa 100%);
-  --gradient-glow:    linear-gradient(135deg, rgba(99,102,241,0.15) 0%, rgba(167,139,250,0.15) 100%);
+  --gradient-primary: linear-gradient(90deg, #818cf8 0%, #34d399 100%);
+  --gradient-glow:    linear-gradient(90deg, rgba(129,140,248,0.15) 0%, rgba(52,211,153,0.15) 100%);
   --gradient-bg:      linear-gradient(180deg, #000000 0%, #0a0a0a 100%);
 
   /* Text — white on black */
@@ -96,9 +101,9 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 }
 
 /* ── Glow effects ── */
-.glow-primary { box-shadow: 0 0 24px rgba(99,102,241,0.4); }
+.glow-primary { box-shadow: 0 0 24px rgba(129,140,248,0.4); }
 .glow-hover:hover {
-  box-shadow: 0 0 28px rgba(99,102,241,0.5);
+  box-shadow: 0 0 28px rgba(129,140,248,0.5);
   transition: box-shadow 0.2s ease;
 }
 
@@ -159,7 +164,7 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 .rbc-off-range-bg { background: rgba(0,0,0,0.3); }
 
 /* Today highlight */
-.rbc-today { background: rgba(99,102,241,0.06) !important; }
+.rbc-today { background: rgba(129,140,248,0.06) !important; }
 
 /* Date numbers */
 .rbc-date-cell {
@@ -184,12 +189,12 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
   justify-content: center;
   width: 28px;
   height: 28px;
-  background: #6366f1;
+  background: #818cf8;
   color: #fff;
   border-radius: 50%;
   font-weight: 700;
   font-size: 13px;
-  box-shadow: 0 0 16px rgba(99,102,241,0.5);
+  box-shadow: 0 0 16px rgba(129,140,248,0.5);
 }
 
 /* ── Events on month grid ── */
@@ -257,8 +262,8 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
   50%       { transform: translateY(-10px); }
 }
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 20px rgba(99,102,241,0.4); }
-  50%       { box-shadow: 0 0 50px rgba(99,102,241,0.7); }
+  0%, 100% { box-shadow: 0 0 20px rgba(129,140,248,0.4); }
+  50%       { box-shadow: 0 0 50px rgba(129,140,248,0.7); }
 }
 @keyframes shimmer {
   0%   { background-position: -200% 0; }
@@ -304,7 +309,7 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 
 /* AI gradient text animation */
 .animate-ai-gradient {
-  background: linear-gradient(135deg, #6366f1, #a78bfa, #22d3ee, #6366f1);
+  background: linear-gradient(135deg, #818cf8, #34d399, #818cf8);
   background-size: 300% 300%;
   animation: ai-gradient-shift 4s ease infinite;
   -webkit-background-clip: text;
@@ -337,7 +342,7 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 .input-glass:focus {
   outline: none;
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px rgba(99,102,241,0.12);
+  box-shadow: 0 0 0 3px rgba(129,140,248,0.12);
 }
 .input-glass::placeholder { color: var(--text-dim); }
 
@@ -354,7 +359,7 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 .btn-primary:hover:not(:disabled) {
   filter: brightness(1.12);
   transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(99,102,241,0.45);
+  box-shadow: 0 8px 24px rgba(129,140,248,0.45);
 }
 .btn-primary:active:not(:disabled) { transform: translateY(0); }
 .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -417,7 +422,7 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 
 /* ── AI chat — shimmer border on focus ── */
 .ai-input-wrap:focus-within {
-  border-color: rgba(99,102,241,0.5) !important;
-  box-shadow: 0 0 0 3px rgba(99,102,241,0.07), 0 0 30px rgba(99,102,241,0.12) !important;
+  border-color: rgba(129,140,248,0.5) !important;
+  box-shadow: 0 0 0 3px rgba(129,140,248,0.07), 0 0 30px rgba(129,140,248,0.12) !important;
 }
 

@@ -11,12 +11,16 @@ import { useSidebar } from "./SidebarContext";
 import { logout, getMe } from "../../lib/auth";
 import { CalendarMark } from "../../lib/logo";
 
+// One accent (indigo, the same signature as the emails/landing page) for every
+// item — was a distinct color per section, traded for brand cohesion; icon
+// shape still differentiates sections at a glance.
+const NAV_COLOR = "#818cf8";
 const navItems = [
-  { href: "/calendar",         label: "Calendar",     icon: Calendar,   color: "#6366f1" },
-  { href: "/contacts",         label: "Contacts",     icon: Contact,    color: "#22d3ee" },
-  { href: "/ai",               label: "AI Assistant", icon: Sparkles,   color: "#a78bfa" },
-  { href: "/insights",         label: "Insights",     icon: BarChart3,  color: "#34d399" },
-  { href: "/settings/api-key", label: "Settings",     icon: Settings,   color: "#f59e0b" },
+  { href: "/calendar",         label: "Calendar",     icon: Calendar },
+  { href: "/contacts",         label: "Contacts",     icon: Contact },
+  { href: "/ai",               label: "AI Assistant", icon: Sparkles },
+  { href: "/insights",         label: "Insights",     icon: BarChart3 },
+  { href: "/settings/api-key", label: "Settings",     icon: Settings },
 ];
 
 export default function Sidebar() {
@@ -118,8 +122,9 @@ export default function Sidebar() {
 
         {/* ── Nav Items ── */}
         <nav className="flex-1 py-4 space-y-1 px-2 overflow-hidden">
-          {navItems.map(({ href, label, icon: Icon, color }) => {
+          {navItems.map(({ href, label, icon: Icon }) => {
             const isActive = pathname.startsWith(href);
+            const color = NAV_COLOR;
             return (
               <div
                 key={href}

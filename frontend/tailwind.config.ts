@@ -5,25 +5,33 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        "bg-base":       "#0d0e1a",
-        "bg-surface":    "#12132a",
-        "bg-elevated":   "#1a1d3b",
-        "bg-panel":      "#1e2240",
-        "border":        "#2a2e5e",
-        "border-subtle": "#1e2244",
-        "border-bright": "#4a5280",
-        "accent-blue":   "#6366f1",
-        "accent-primary":"#6366f1",
-        "accent-secondary":"#8b5cf6",
-        "accent-purple": "#8b5cf6",
-        "accent-cyan":   "#22d3ee",
-        "accent-green":  "#10b981",
-        "accent-red":    "#f43f5e",
+        // Was a separate navy-tinted palette (#0d0e1a family) that had drifted
+        // from globals.css's true-black CSS custom properties — unified to the
+        // same values so a component styled with Tailwind classes (bg-bg-surface)
+        // and one styled with var(--bg-surface) never disagree again.
+        "bg-base":       "#000000",
+        "bg-surface":    "#0a0a0a",
+        "bg-elevated":   "#141414",
+        "bg-panel":      "#1a1a1a",
+        "border":        "#2a2a2a",
+        "border-subtle": "#1a1a1a",
+        "border-bright": "#404040",
+        // Indigo/emerald duo — same signature as the emails and landing page.
+        // -secondary/-purple/-cyan kept as aliases onto emerald rather than
+        // removed, so existing call sites collapse onto the two-color
+        // signature without a rename; -red/-orange stay separate (status, not brand).
+        "accent-blue":   "#818cf8",
+        "accent-primary":"#818cf8",
+        "accent-secondary":"#34d399",
+        "accent-purple": "#34d399",
+        "accent-cyan":   "#34d399",
+        "accent-green":  "#34d399",
+        "accent-red":    "#f87171",
         "accent-orange": "#f59e0b",
-        "text-primary":  "#f1f5f9",
-        "text-secondary":"#c7d0ea",
-        "text-muted":    "#8892b0",
-        "text-dim":      "#5a6380",
+        "text-primary":  "#ffffff",
+        "text-secondary":"#e5e5e5",
+        "text-muted":    "#888888",
+        "text-dim":      "#555555",
         "text-yellow":   "#fbbf24",
       },
       fontFamily: {
@@ -32,13 +40,13 @@ const config: Config = {
         mono:    ["JetBrains Mono", "Fira Code", "monospace"],
       },
       backgroundImage: {
-        "gradient-primary": "linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)",
-        "gradient-dark":    "linear-gradient(180deg, #0d0e1a 0%, #12132a 100%)",
+        "gradient-primary": "linear-gradient(90deg, #818cf8 0%, #34d399 100%)",
+        "gradient-dark":    "linear-gradient(180deg, #000000 0%, #0a0a0a 100%)",
       },
       boxShadow: {
-        "glow-sm":  "0 0 12px rgba(99,102,241,0.25)",
-        "glow":     "0 0 24px rgba(99,102,241,0.35)",
-        "glow-lg":  "0 0 48px rgba(99,102,241,0.4)",
+        "glow-sm":  "0 0 12px rgba(129,140,248,0.25)",
+        "glow":     "0 0 24px rgba(129,140,248,0.35)",
+        "glow-lg":  "0 0 48px rgba(129,140,248,0.4)",
         "panel":    "0 4px 24px rgba(0,0,0,0.4)",
         "modal":    "0 20px 60px rgba(0,0,0,0.6)",
       },
