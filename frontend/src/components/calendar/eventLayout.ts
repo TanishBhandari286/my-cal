@@ -14,8 +14,16 @@ function timeToMinutes(date: Date): number {
   return date.getHours() * 60 + date.getMinutes();
 }
 
-/** Lay out a single day's events into overlap-aware columns for a time-grid view. */
-export function layoutEvents(events: Event[]): EventBlock[] {
+/**
+ * Lay out a single day's events into overlap-aware columns for a time-grid view.
+ *
+ * pxPerHour defaults to HOUR_HEIGHT (the vertical day-column views: DayPanel, and
+ * the original WeekView orientation). WeekView's flipped (hours-horizontal)
+ * layout passes its own HOUR_WIDTH here instead — the two must always match
+ * whatever scale that caller's grid/header actually renders at, or events and
+ * gridlines silently drift onto different scales.
+ */
+export function layoutEvents(events: Event[], pxPerHour: number = HOUR_HEIGHT): EventBlock[] {
   if (events.length === 0) return [];
 
   const sorted = [...events].sort(
@@ -27,8 +35,8 @@ export function layoutEvents(events: Event[]): EventBlock[] {
     const end = new Date(ev.end_time);
     const startMin = timeToMinutes(start);
     const endMin = Math.max(timeToMinutes(end), startMin + 30); // min 30 min height
-    const top = (startMin / 60) * HOUR_HEIGHT;
-    const height = Math.max(((endMin - startMin) / 60) * HOUR_HEIGHT, 28);
+    const top = (startMin / 60) * pxPerHour;
+    const height = Math.max(((endMin - startMin) / 60) * pxPerHour, 28);
     return { event: ev, column: 0, totalColumns: 1, top, height };
   });
 

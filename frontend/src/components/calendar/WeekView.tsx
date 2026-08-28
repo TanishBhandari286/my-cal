@@ -11,7 +11,7 @@ import { layoutEvents } from "./eventLayout";
 // along the hour axis) and column/totalColumns as which vertical lane within a
 // day's row an event sits in, instead of which side-by-side column in a day's
 // timeline. Same math, axes swapped.
-const HOUR_WIDTH = 72; // px per hour
+const HOUR_WIDTH = 140; // px per hour — wide enough that a 30-60min event's title is actually readable
 const LANE_HEIGHT = 26; // px per stacked-event lane within a day row
 const DAY_LABEL_WIDTH = 84;
 const TOTAL_HOURS = 24;
@@ -106,7 +106,7 @@ export default function WeekView({ date, events, onSlotClick, onEventClick }: Pr
           {days.map((day) => {
             const isToday = isSameDay(day, new Date());
             const dayEvents = events.filter((ev) => isSameDay(new Date(ev.start_time), day));
-            const blocks = layoutEvents(dayEvents);
+            const blocks = layoutEvents(dayEvents, HOUR_WIDTH);
             const lanes = Math.max(1, ...blocks.map((b) => b.totalColumns));
             const minRowHeight = lanes * LANE_HEIGHT + 14;
 
@@ -193,7 +193,7 @@ export default function WeekView({ date, events, onSlotClick, onEventClick }: Pr
                               className="week-event-pill absolute rounded-md overflow-hidden transition-all duration-100 flex items-center gap-1.5"
                               style={{
                                 left: `${top}px`,
-                                width: `${Math.max(height, 44)}px`,
+                                width: `${Math.max(height, 64)}px`,
                                 top: "2px",
                                 bottom: "2px",
                                 background: `${color}dd`,
