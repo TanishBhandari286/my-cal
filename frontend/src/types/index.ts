@@ -63,11 +63,15 @@ export interface ContactUpdateData {
   phone?: string;
 }
 
+// Mirrors backend/services/event_colors.py EVENT_COLORS — a curated 7-color
+// jewel-tone set validated for the dark calendar surface (see that file for
+// the accessibility notes).
 export const EVENT_COLORS = [
-  { value: "#7aa2f7", label: "Blue" },
-  { value: "#bb9af7", label: "Purple" },
-  { value: "#7dcfff", label: "Cyan" },
-  { value: "#9ece6a", label: "Green" },
-  { value: "#f7768e", label: "Red" },
-  { value: "#e0af68", label: "Yellow" },
+  { value: "#6d83f0", label: "Indigo" },
+  { value: "#e0607a", label: "Rose" },
+  { value: "#c2872b", label: "Amber" },
+  { value: "#1fa87a", label: "Emerald" },
+  { value: "#9868c9", label: "Amethyst" },
+  { value: "#0d9a92", label: "Teal" },
+  { value: "#c97a4a", label: "Terracotta" },
 ];

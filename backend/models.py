@@ -64,7 +64,7 @@ class Event(Base):
     end_time = Column(DateTime(timezone=True), nullable=False)
     location = Column(String, nullable=True)
     meet_link = Column(String, nullable=True)
-    color = Column(String, default="#3B82F6")
+    color = Column(String, default="#6d83f0")
     pre_meeting_reminder_sent = Column(Boolean, nullable=False, server_default="false")
     thank_you_sent = Column(Boolean, nullable=False, server_default="false")
     completion_status = Column(String, nullable=False, server_default="pending")  # "pending" | "completed" | "missed"

@@ -92,7 +92,7 @@ export default function EventModal({
   const [endTime, setEndTime] = useState(getInitialEnd);
   const [location, setLocation] = useState(event?.location || quickAdd?.parsed_event?.location || "");
   const [meetLink, setMeetLink] = useState(event?.meet_link || "");
-  const [color, setColor] = useState(event?.color || "#6366f1");
+  const [color, setColor] = useState(event?.color || EVENT_COLORS[0].value);
   const [selectedContactIds, setSelectedContactIds] = useState<string[]>(
     quickAdd?.contact_ids || event?.contacts?.map((c) => c.id) || []
   );
