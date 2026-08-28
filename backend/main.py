@@ -16,7 +16,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from auth import get_current_user
 from database import async_session
-from routers import ai, contacts, digest, events, insights, settings
+from routers import ai, contacts, digest, events, insights, public, settings
 from routers.auth_router import router as auth_router
 
 
@@ -122,6 +122,7 @@ app.add_middleware(
 
 # Public routes (no auth)
 app.include_router(auth_router)
+app.include_router(public.router)
 
 # Protected API routes behind authentication
 protected = APIRouter(dependencies=[Depends(get_current_user)])

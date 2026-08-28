@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -113,6 +114,15 @@ def _to_google_body(event: Event) -> dict:
         body["location"] = event.location
     if event.contacts:
         body["attendees"] = [{"email": c.email} for c in event.contacts]
+        # A meeting with no link yet (nobody typed one, the AI didn't invent one) gets
+        # a real Google Meet room — requires conferenceDataVersion=1 on the API call.
+        if not event.meet_link:
+            body["conferenceData"] = {
+                "createRequest": {
+                    "requestId": str(uuid.uuid4()),
+                    "conferenceSolutionKey": {"type": "hangoutsMeet"},
+                }
+            }
     return body
 
 
@@ -131,17 +141,21 @@ async def push_event(db: AsyncSession, user: User, event: Event) -> None:
                     eventId=event.google_event_id,
                     body=body,
                     sendUpdates="none",  # our own invite/update emails already cover this
+                    conferenceDataVersion=1,  # no-op unless body carries conferenceData
                 ).execute()
             return service.events().insert(
                 calendarId=CALENDAR_ID,
                 body=body,
                 sendUpdates="none",
+                conferenceDataVersion=1,
             ).execute()
 
         result = await asyncio.to_thread(_call)
         event.google_event_id = result["id"]
         event.google_calendar_id = CALENDAR_ID
         event.google_updated_at = _parse_google_dt(result.get("updated"))
+        if not event.meet_link and result.get("hangoutLink"):
+            event.meet_link = result["hangoutLink"]
         await db.commit()
     except Exception as e:
         logger.warning("[GOOGLE SYNC] push_event failed for event %s: %s", event.id, e)

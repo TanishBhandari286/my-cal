@@ -91,10 +91,12 @@ export async function deleteContact(id: string): Promise<void> {
 }
 
 export interface AIAction {
-  action: "created" | "updated" | "deleted" | string;
+  action: "created" | "updated" | "deleted" | "confirm_required" | "set_event_completion" | "failed" | string;
   event_id?: string;
   event_title?: string;
   message?: string;
+  tool_name?: string;
+  tool_args?: Record<string, unknown>;
 }
 
 export interface AIQueryResult {
@@ -121,6 +123,14 @@ export async function clearChatHistory(): Promise<void> {
 
 export async function queryAI(message: string): Promise<AIQueryResult> {
   const { data } = await client.post<{ answer: string; actions: AIAction[] }>("/api/ai/query/", { message });
+  return { answer: data.answer, actions: data.actions || [] };
+}
+
+export async function confirmAiAction(toolName: string, toolArgs: Record<string, unknown>): Promise<AIQueryResult> {
+  const { data } = await client.post<{ answer: string; actions: AIAction[] }>("/api/ai/confirm", {
+    tool_name: toolName,
+    tool_args: toolArgs,
+  });
   return { answer: data.answer, actions: data.actions || [] };
 }
 
@@ -210,5 +220,26 @@ export async function getGoogleCalendarStatus(): Promise<GoogleCalendarStatus> {
 export async function syncGoogleCalendarNow(): Promise<{ status: string; pushed: number; pulled: number; deleted: number }> {
   const { data } = await client.post("/api/settings/google-calendar/sync-now");
   return data;
+}
+
+export interface BannerStatus {
+  has_custom_banner: boolean;
+  url: string;
+}
+
+export async function getBannerStatus(): Promise<BannerStatus> {
+  const { data } = await client.get<BannerStatus>("/api/settings/banner");
+  return data;
+}
+
+export async function uploadBanner(file: File): Promise<BannerStatus> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const { data } = await client.post<BannerStatus>("/api/settings/banner", formData);
+  return data;
+}
+
+export async function deleteBanner(): Promise<void> {
+  await client.delete("/api/settings/banner");
 }
 

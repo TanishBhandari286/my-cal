@@ -24,11 +24,13 @@ export default function Sidebar() {
   const { open, toggle } = useSidebar();
   const [email, setEmail] = useState<string | null>(null);
   const [picture, setPicture] = useState<string | null>(null);
+  const [firstName, setFirstName] = useState<string | null>(null);
 
   useEffect(() => {
     getMe().then((me) => {
       setEmail(me?.email ?? null);
       setPicture(me?.picture ?? null);
+      setFirstName(me?.name?.split(" ")[0] ?? null);
     });
   }, []);
 
@@ -78,7 +80,7 @@ export default function Sidebar() {
               className="font-display text-base font-bold"
               style={{ color: "var(--text-primary)" }}
             >
-              Tanish&apos;s
+              {firstName ? `${firstName}’s` : "My"}
             </span>
             <span
               className="font-display text-base font-bold gradient-text ml-1"

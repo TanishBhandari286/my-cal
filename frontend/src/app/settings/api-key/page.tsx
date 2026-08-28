@@ -1,13 +1,124 @@
 "use client";
 
-import { useEffect, useState, FormEvent, Suspense } from "react";
+import { useEffect, useRef, useState, FormEvent, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Trash2, ExternalLink, Sparkles, Waves, Check, RefreshCw, CalendarCheck2, type LucideIcon } from "lucide-react";
+import { Loader2, Trash2, ExternalLink, Sparkles, Waves, Check, RefreshCw, CalendarCheck2, ImageUp, type LucideIcon } from "lucide-react";
 import {
   getApiKeyStatus, setApiKey, deleteApiKey, type ApiKeyStatus, type AIProvider,
   getGoogleCalendarStatus, syncGoogleCalendarNow, type GoogleCalendarStatus,
+  getBannerStatus, uploadBanner, deleteBanner, type BannerStatus,
 } from "../../../lib/api";
 import { useToast } from "../../../components/Toaster";
+
+const MAX_BANNER_BYTES = 200 * 1024;
+
+function BannerSettingsCard() {
+  const { toast } = useToast();
+  const [status, setStatus] = useState<BannerStatus | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const load = async () => {
+    try {
+      setStatus(await getBannerStatus());
+    } catch {}
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast("Banner must be a JPEG, PNG, or WEBP image", "error");
+      return;
+    }
+    if (file.size > MAX_BANNER_BYTES) {
+      toast(`Banner must be under ${MAX_BANNER_BYTES / 1024}KB`, "error");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const result = await uploadBanner(file);
+      setStatus(result);
+      toast("Banner updated", "success");
+    } catch (err: any) {
+      toast(err?.response?.data?.detail || "Could not upload banner", "error");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleRemove = async () => {
+    setRemoving(true);
+    try {
+      await deleteBanner();
+      toast("Banner reset to default", "success");
+      await load();
+    } catch {
+      toast("Could not remove banner", "error");
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  if (!status) return null;
+
+  return (
+    <div
+      className="rounded-2xl p-6 mb-6"
+      style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}
+    >
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <p className="text-sm font-semibold text-text-primary">Email banner</p>
+          <p className="text-xs text-text-dim">Shown at the top of every event email your contacts receive</p>
+        </div>
+      </div>
+
+      <img
+        src={status.url}
+        alt="Email banner preview"
+        className="w-full rounded-xl mb-4"
+        style={{ border: "1px solid var(--border-subtle)" }}
+      />
+
+      <div className="flex items-center gap-3 flex-wrap">
+        <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFile} className="hidden" />
+        <button
+          onClick={() => inputRef.current?.click()}
+          disabled={uploading}
+          className="flex items-center gap-2 text-sm px-4 py-2.5 rounded-xl transition-colors disabled:opacity-50"
+          style={{ color: "var(--text-secondary)", border: "1px solid var(--border-subtle)" }}
+        >
+          {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImageUp size={14} />}
+          {status.has_custom_banner ? "Replace banner" : "Upload banner"}
+        </button>
+
+        {status.has_custom_banner && (
+          <button
+            onClick={handleRemove}
+            disabled={removing}
+            className="flex items-center gap-2 text-sm px-4 py-2.5 rounded-xl transition-colors disabled:opacity-50"
+            style={{ color: "var(--accent-red)", border: "1px solid rgba(244,63,94,0.25)" }}
+          >
+            {removing ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+            Reset to default
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-text-dim mt-3">
+        JPEG, PNG, or WEBP · under {MAX_BANNER_BYTES / 1024}KB · ideal size around 1600×400px (4:1) — it renders full-width at the top of the email
+      </p>
+    </div>
+  );
+}
 
 function GoogleCalendarCard() {
   const { toast } = useToast();
@@ -218,6 +329,7 @@ function ApiKeySettings() {
       </div>
 
       <GoogleCalendarCard />
+      <BannerSettingsCard />
 
       <div
         className="rounded-2xl p-6"

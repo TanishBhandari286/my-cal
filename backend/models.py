@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Table, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, LargeBinary, String, Table, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
@@ -24,6 +24,12 @@ class User(Base):
     google_token_expires_at = Column(DateTime(timezone=True), nullable=True)
     google_sync_token = Column(Text, nullable=True)
     google_last_synced_at = Column(DateTime(timezone=True), nullable=True)
+
+    # Custom email banner (overrides the app's default in every lifecycle email).
+    # Stored as bytes rather than in object storage — small (capped ~200KB), 1:1 with
+    # the user row, and served straight back out through /api/public/banner/{user_id}.
+    banner_image = Column(LargeBinary, nullable=True)
+    banner_content_type = Column(String, nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

@@ -12,6 +12,32 @@ IST = pytz.timezone("Asia/Kolkata")
 
 logger = logging.getLogger(__name__)
 
+# Generic, PII-free fallback for any user who hasn't uploaded their own banner
+# (see routers/settings.py + routers/public.py for the upload/serve path).
+DEFAULT_BANNER_URL = "https://storage.googleapis.com/tanish-email-assets/banner-default.jpeg"
+MONO = "'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace"
+
+# Kicker badge colors, keyed by lifecycle stage — shared with the weekly digest's palette.
+_KICKERS = {
+    "calendar":  {"bg": "rgba(129,140,248,0.12)", "border": "rgba(129,140,248,0.35)", "fg": "#a5b4fc"},
+    "reminder":  {"bg": "rgba(251,191,36,0.12)",  "border": "rgba(251,191,36,0.35)",  "fg": "#fcd34d"},
+    "updated":   {"bg": "rgba(96,165,250,0.12)",  "border": "rgba(96,165,250,0.35)",  "fg": "#93c5fd"},
+    "cancelled": {"bg": "rgba(248,113,113,0.12)", "border": "rgba(248,113,113,0.35)", "fg": "#fca5a5"},
+    "thanks":    {"bg": "rgba(74,222,128,0.12)",  "border": "rgba(74,222,128,0.35)",  "fg": "#86efac"},
+}
+
+
+def resolve_banner_url(user) -> Optional[str]:
+    """The banner <img> src for this user's emails — their own upload, or None to fall back to the default.
+
+    None (rather than always building the /api/public/banner/{id} URL) skips an extra
+    redirect hop for the common case where the user never uploaded a custom banner.
+    """
+    if not user or not getattr(user, "banner_image", None):
+        return None
+    base = os.getenv("FRONTEND_URL", "https://cal.tanish.cloud").rstrip("/")
+    return f"{base}/api/public/banner/{user.id}"
+
 
 def _esc(value: str) -> str:
     """Escape user/AI-supplied text before interpolating into HTML."""
@@ -31,6 +57,146 @@ def _format_datetime(dt) -> str:
     return local.strftime("%A, %d %B %Y at %I:%M %p IST")
 
 
+def _kicker(label: str, key: str) -> str:
+    """Small monospace pill badge naming the email's lifecycle stage."""
+    c = _KICKERS[key]
+    return (
+        f'<span style="display:inline-block;font-family:{MONO};font-size:11px;font-weight:700;'
+        f'letter-spacing:1.2px;text-transform:uppercase;padding:6px 13px;border-radius:999px;'
+        f'background:{c["bg"]};border:1px solid {c["border"]};color:{c["fg"]};">{label}</span>'
+    )
+
+
+def _narrative(text_esc: str) -> str:
+    return f'<p style="margin:14px 0 0 0;font-size:14px;color:#c7c7cc;line-height:1.65;">{text_esc}</p>'
+
+
+def _chip_row(pairs) -> str:
+    """One or two side-by-side terminal-style key/value chips (e.g. Starts / Ends)."""
+    cells = "".join(
+        f"""
+              <td width="{100 // len(pairs)}%" style="padding:0 {6 if i < len(pairs) - 1 else 0}px 0 {6 if i > 0 else 0}px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                       style="background:rgba(255,255,255,0.045);border:1px solid #2a2c33;border-radius:10px;">
+                  <tr>
+                    <td style="padding:13px 16px;">
+                      <p style="margin:0 0 4px 0;font-family:{MONO};font-size:10px;letter-spacing:0.6px;text-transform:uppercase;color:#7a7a7a;">{label}</p>
+                      <p style="margin:0;font-family:{MONO};font-size:13px;color:#f0f0f2;">{value}</p>
+                    </td>
+                  </tr>
+                </table>
+              </td>"""
+        for i, (label, value) in enumerate(pairs)
+    )
+    return f"""
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px;">
+              <tr>{cells}
+              </tr>
+            </table>"""
+
+
+def _cta(url_esc: str, label: str) -> str:
+    return f"""
+            <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px;">
+              <tr>
+                <td style="border-radius:10px;background:linear-gradient(90deg,#818cf8,#34d399);" bgcolor="#818cf8">
+                  <a href="{url_esc}"
+                     style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:700;color:#05060a;text-decoration:none;">
+                    {label}
+                  </a>
+                </td>
+              </tr>
+            </table>"""
+
+
+def _shell(kicker_key: str, kicker_label: str, title_html: str, inner_html: str, banner_url: Optional[str] = None) -> str:
+    """Shared dark, terminal-inspired card used by every lifecycle email."""
+    banner_src = banner_url or DEFAULT_BANNER_URL
+    return f"""\
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <meta name="x-apple-disable-message-reformatting">
+  <style>
+    @media only screen and (max-width: 620px) {{
+      .cal-outer {{ padding: 20px 0 !important; }}
+      .cal-gutter {{ padding-left: 14px !important; padding-right: 14px !important; }}
+      .cal-content {{ padding-left: 24px !important; padding-right: 24px !important; }}
+      .cal-foot {{ padding-left: 24px !important; padding-right: 24px !important; }}
+    }}
+  </style>
+</head>
+<body style="margin:0;padding:0;background:#08080a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="cal-outer" bgcolor="#08080a"
+         style="background:radial-gradient(900px 500px at 85% -10%,rgba(129,140,248,0.10),transparent 60%),radial-gradient(700px 400px at 5% 100%,rgba(52,211,153,0.06),transparent 65%),#08080a;padding:44px 0;">
+    <tr>
+      <td class="cal-gutter" style="padding:0 24px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+               style="max-width:680px;margin:0 auto;background:#15161b;border:1px solid #2a2c33;border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,0.45);" bgcolor="#15161b">
+
+          <tr>
+            <td style="padding:0;line-height:0;font-size:0;">
+              <img src="{banner_src}" alt="" width="100%"
+                   style="display:block;width:100%;height:auto;border-radius:20px 20px 0 0;" />
+            </td>
+          </tr>
+
+          <tr>
+            <td class="cal-content" style="padding:36px 40px 32px 40px;">
+              {_kicker(kicker_label, kicker_key)}
+              <p style="margin:18px 0 0 0;font-size:22px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;line-height:1.35;">{title_html}</p>
+              {inner_html}
+            </td>
+          </tr>
+
+          <tr>
+            <td class="cal-foot" style="padding:18px 40px;text-align:center;border-top:1px solid #26272d;">
+              <p style="margin:0;font-family:{MONO};font-size:11px;color:#75767d;">$ cal.tanish.cloud</p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
+
+
+def _send_html_email(to_email: str, subject: str, html_body: str) -> bool:
+    """Shared SMTP send used by all the lifecycle emails. Returns True if sent."""
+    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user = os.getenv("SMTP_USER", "")
+    smtp_password = os.getenv("SMTP_PASSWORD", "")
+    email_from = os.getenv("EMAIL_FROM", smtp_user)
+
+    if not all([smtp_user, smtp_password]):
+        logger.warning("SMTP credentials not configured; skipping send of '%s' to %s.", subject, to_email)
+        return False
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = _clean_subject(subject)
+    msg["From"] = email_from
+    msg["To"] = to_email
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+
+    try:
+        with smtplib.SMTP(smtp_host, smtp_port) as server:
+            server.starttls()
+            server.login(smtp_user, smtp_password)
+            server.sendmail(email_from, to_email, msg.as_string())
+        logger.info("Sent '%s' to %s", subject, to_email)
+        return True
+    except Exception:
+        logger.exception("Failed to send '%s' to %s", subject, to_email)
+        return False
+
+
 def send_event_email(
     to_email: str,
     to_name: str,
@@ -41,6 +207,7 @@ def send_event_email(
     meet_link: Optional[str] = None,
     email_subject: Optional[str] = None,
     email_body: Optional[str] = None,
+    banner_url: Optional[str] = None,
 ):
     """Send a premium event invitation email to a contact.
 
@@ -73,112 +240,17 @@ def send_event_email(
     narrative = email_body or description
 
     title_esc = _esc(title)
-    greeting_esc = greeting
     narrative_esc = _esc(narrative)
     meet_link_esc = _esc(meet_link)
 
-    desc_block = f"""
-          <tr>
-            <td style="padding: 20px 0 0 0; font-size: 14px; color: #333333; line-height: 1.6;">
-              {greeting_esc}
-            </td>
-          </tr>"""
+    inner = _chip_row([("Starts", start_str), ("Ends", end_str)])
+    inner += _narrative(greeting)
     if narrative:
-        desc_block += f"""
-          <tr>
-            <td style="padding: 10px 0 0 0; font-size: 14px; color: #333333; line-height: 1.6;">
-              {narrative_esc}
-            </td>
-          </tr>"""
-
-    meet_block = ""
+        inner += _narrative(narrative_esc)
     if meet_link:
-        meet_block = f"""
-          <tr>
-            <td style="padding: 24px 0 0 0;">
-              <a href="{meet_link_esc}"
-                 style="display:inline-block;background:#171717;color:#ffffff;text-decoration:none;padding:10px 24px;border-radius:6px;font-size:14px;font-weight:500;">
-                Join meeting &rarr;
-              </a>
-            </td>
-          </tr>"""
+        inner += _cta(meet_link_esc, "Join meeting &rarr;")
 
-    html_body = f"""\
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1.0">
-</head>
-<body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:24px 0;">
-    <tr>
-      <td style="padding:0 24px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e0e0e0;border-radius:6px;">
-
-          <tr>
-            <td style="padding:0;line-height:0;font-size:0;">
-              <img src="https://storage.googleapis.com/tanish-email-assets/banner.jpeg"
-                   alt="Tanish Bhandari"
-                   width="100%"
-                   style="display:block;width:100%;height:auto;border-radius:6px 6px 0 0;" />
-            </td>
-          </tr>
-
-          <tr>
-            <td style="padding:28px 32px 0 32px;">
-              <span style="font-size:11px;font-weight:600;color:#999999;letter-spacing:1px;text-transform:uppercase;">Calendar</span>
-            </td>
-          </tr>
-
-          <tr>
-            <td style="padding:14px 32px 0 32px;">
-              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">{title_esc}</p>
-            </td>
-          </tr>
-
-          <tr>
-            <td style="padding:20px 32px 0 32px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td style="width:50%;padding:0 16px 0 0;">
-                    <p style="margin:0 0 2px 0;font-size:11px;color:#999999;text-transform:uppercase;letter-spacing:0.5px;">Starts</p>
-                    <p style="margin:0;font-size:14px;color:#171717;">{start_str}</p>
-                  </td>
-                  <td style="width:50%;padding:0 0 0 16px;">
-                    <p style="margin:0 0 2px 0;font-size:11px;color:#999999;text-transform:uppercase;letter-spacing:0.5px;">Ends</p>
-                    <p style="margin:0;font-size:14px;color:#171717;">{end_str}</p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          {desc_block}
-
-          {meet_block}
-
-          <tr>
-            <td style="padding:0 32px 28px 32px;"></td>
-          </tr>
-
-        </table>
-
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-          <tr>
-            <td style="padding:16px 0 0 0;text-align:center;">
-              <p style="margin:0;font-size:11px;color:#999999;">
-                cal.tanish.cloud
-              </p>
-            </td>
-          </tr>
-        </table>
-
-      </td>
-    </tr>
-  </table>
-</body>
-</html>"""
+    html_body = _shell("calendar", "Calendar", title_esc, inner, banner_url)
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = _clean_subject(email_subject or f"Event: {title}")
@@ -196,91 +268,6 @@ def send_event_email(
         logger.exception("Failed to send invitation '%s' to %s", title, to_email)
 
 
-def _wrap_card(kicker: str, inner_rows: str) -> str:
-    """Shared white-card email shell used by all the event lifecycle emails."""
-    return f"""\
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1.0">
-</head>
-<body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:24px 0;">
-    <tr>
-      <td style="padding:0 24px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e0e0e0;border-radius:6px;">
-
-          <tr>
-            <td style="padding:0;line-height:0;font-size:0;">
-              <img src="https://storage.googleapis.com/tanish-email-assets/banner.jpeg"
-                   alt="Tanish Bhandari"
-                   width="100%"
-                   style="display:block;width:100%;height:auto;border-radius:6px 6px 0 0;" />
-            </td>
-          </tr>
-
-          <tr>
-            <td style="padding:28px 32px 0 32px;">
-              <span style="font-size:11px;font-weight:600;color:#999999;letter-spacing:1px;text-transform:uppercase;">{kicker}</span>
-            </td>
-          </tr>
-
-          {inner_rows}
-
-          <tr>
-            <td style="padding:0 32px 28px 32px;"></td>
-          </tr>
-
-        </table>
-
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-          <tr>
-            <td style="padding:16px 0 0 0;text-align:center;">
-              <p style="margin:0;font-size:11px;color:#999999;">
-                cal.tanish.cloud
-              </p>
-            </td>
-          </tr>
-        </table>
-
-      </td>
-    </tr>
-  </table>
-</body>
-</html>"""
-
-
-def _send_html_email(to_email: str, subject: str, html_body: str) -> bool:
-    """Shared SMTP send used by all the event lifecycle emails. Returns True if sent."""
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-    smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    smtp_user = os.getenv("SMTP_USER", "")
-    smtp_password = os.getenv("SMTP_PASSWORD", "")
-    email_from = os.getenv("EMAIL_FROM", smtp_user)
-
-    if not all([smtp_user, smtp_password]):
-        logger.warning("SMTP credentials not configured; skipping send of '%s' to %s.", subject, to_email)
-        return False
-
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = _clean_subject(subject)
-    msg["From"] = email_from
-    msg["To"] = to_email
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
-
-    try:
-        with smtplib.SMTP(smtp_host, smtp_port) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_password)
-            server.sendmail(email_from, to_email, msg.as_string())
-        logger.info("Sent '%s' to %s", subject, to_email)
-        return True
-    except Exception:
-        logger.exception("Failed to send '%s' to %s", subject, to_email)
-        return False
-
-
 def send_meeting_reminder_email(
     to_email: str,
     to_name: str,
@@ -288,6 +275,7 @@ def send_meeting_reminder_email(
     start_time,
     meet_link: Optional[str] = None,
     location: Optional[str] = None,
+    banner_url: Optional[str] = None,
 ) -> bool:
     """Send a 'starting in 10 minutes' reminder to an invited contact."""
     first_name = to_name.split()[0] if to_name else ""
@@ -297,39 +285,16 @@ def send_meeting_reminder_email(
     meet_link_esc = _esc(meet_link)
     location_esc = _esc(location)
 
-    join_block = ""
+    inner = _narrative(
+        f'Hi {first_name_esc or "there"}, just a quick heads-up — '
+        f'<strong style="color:#f0f0f2">{title_esc}</strong> starts at {start_str}, about 10 minutes from now.'
+    )
     if meet_link:
-        join_block = f"""
-          <tr>
-            <td style="padding:20px 32px 0 32px;">
-              <a href="{meet_link_esc}"
-                 style="display:inline-block;background:#171717;color:#ffffff;text-decoration:none;padding:10px 24px;border-radius:6px;font-size:14px;font-weight:500;">
-                Join meeting &rarr;
-              </a>
-            </td>
-          </tr>"""
+        inner += _cta(meet_link_esc, "Join meeting &rarr;")
     elif location:
-        join_block = f"""
-          <tr>
-            <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;">
-              <strong>Where:</strong> {location_esc}
-            </td>
-          </tr>"""
+        inner += _chip_row([("Where", location_esc)])
 
-    inner_rows = f"""
-          <tr>
-            <td style="padding:14px 32px 0 32px;">
-              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">Starting in 10 minutes</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;line-height:1.6;">
-              Hi {first_name_esc or "there"}, just a quick heads-up — <strong>{title_esc}</strong> starts at {start_str}, about 10 minutes from now.
-            </td>
-          </tr>
-          {join_block}"""
-
-    html_body = _wrap_card("Reminder", inner_rows)
+    html_body = _shell("reminder", "Reminder", "Starting in 10 minutes", inner, banner_url)
     return _send_html_email(to_email, f"Starting soon: {title_esc}", html_body)
 
 
@@ -341,6 +306,7 @@ def send_event_updated_email(
     end_time,
     location: Optional[str] = None,
     meet_link: Optional[str] = None,
+    banner_url: Optional[str] = None,
 ) -> bool:
     """Politely notify a contact that a meeting's details have changed."""
     first_name = to_name.split()[0] if to_name else ""
@@ -351,58 +317,17 @@ def send_event_updated_email(
     location_esc = _esc(location)
     meet_link_esc = _esc(meet_link)
 
-    location_block = ""
+    inner = _narrative(
+        f'Hi {first_name_esc or "there"}, just a heads-up that the details for this meeting have changed. '
+        f"Here's the latest:"
+    )
+    inner += _chip_row([("Starts", start_str), ("Ends", end_str)])
     if location:
-        location_block = f"""
-          <tr>
-            <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;">
-              <strong>Where:</strong> {location_esc}
-            </td>
-          </tr>"""
-
-    meet_block = ""
+        inner += _chip_row([("Where", location_esc)])
     if meet_link:
-        meet_block = f"""
-          <tr>
-            <td style="padding:20px 32px 0 32px;">
-              <a href="{meet_link_esc}"
-                 style="display:inline-block;background:#171717;color:#ffffff;text-decoration:none;padding:10px 24px;border-radius:6px;font-size:14px;font-weight:500;">
-                Join meeting &rarr;
-              </a>
-            </td>
-          </tr>"""
+        inner += _cta(meet_link_esc, "Join meeting &rarr;")
 
-    inner_rows = f"""
-          <tr>
-            <td style="padding:14px 32px 0 32px;">
-              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">{title_esc}</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;line-height:1.6;">
-              Hi {first_name_esc or "there"}, just a heads-up that the details for this meeting have changed. Here's the latest:
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:16px 32px 0 32px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td style="width:50%;padding:0 16px 0 0;">
-                    <p style="margin:0 0 2px 0;font-size:11px;color:#999999;text-transform:uppercase;letter-spacing:0.5px;">Starts</p>
-                    <p style="margin:0;font-size:14px;color:#171717;">{start_str}</p>
-                  </td>
-                  <td style="width:50%;padding:0 0 0 16px;">
-                    <p style="margin:0 0 2px 0;font-size:11px;color:#999999;text-transform:uppercase;letter-spacing:0.5px;">Ends</p>
-                    <p style="margin:0;font-size:14px;color:#171717;">{end_str}</p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          {location_block}
-          {meet_block}"""
-
-    html_body = _wrap_card("Updated", inner_rows)
+    html_body = _shell("updated", "Updated", title_esc, inner, banner_url)
     return _send_html_email(to_email, f"Updated: {title_esc}", html_body)
 
 
@@ -411,6 +336,7 @@ def send_event_cancelled_email(
     to_name: str,
     title: str,
     start_time,
+    banner_url: Optional[str] = None,
 ) -> bool:
     """Politely notify a contact that a meeting has been cancelled."""
     first_name = to_name.split()[0] if to_name else ""
@@ -418,20 +344,13 @@ def send_event_cancelled_email(
     first_name_esc = _esc(first_name)
     title_esc = _esc(title)
 
-    inner_rows = f"""
-          <tr>
-            <td style="padding:14px 32px 0 32px;">
-              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">{title_esc} — cancelled</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;line-height:1.6;">
-              Hi {first_name_esc or "there"}, just letting you know that <strong>{title_esc}</strong>, originally scheduled for {start_str},
-              has been cancelled. Sorry for any inconvenience — hope we can find another time soon.
-            </td>
-          </tr>"""
+    inner = _narrative(
+        f'Hi {first_name_esc or "there"}, just letting you know that <strong style="color:#f0f0f2">{title_esc}</strong>, '
+        f"originally scheduled for {start_str}, has been cancelled. Sorry for any inconvenience — "
+        f"hope we can find another time soon."
+    )
 
-    html_body = _wrap_card("Cancelled", inner_rows)
+    html_body = _shell("cancelled", "Cancelled", f"{title_esc} — cancelled", inner, banner_url)
     return _send_html_email(to_email, f"Cancelled: {title_esc}", html_body)
 
 
@@ -439,24 +358,17 @@ def send_thank_you_email(
     to_email: str,
     to_name: str,
     title: str,
+    banner_url: Optional[str] = None,
 ) -> bool:
     """Send a warm thank-you note to a contact after a meeting has ended."""
     first_name = to_name.split()[0] if to_name else ""
     first_name_esc = _esc(first_name)
     title_esc = _esc(title)
 
-    inner_rows = f"""
-          <tr>
-            <td style="padding:14px 32px 0 32px;">
-              <p style="margin:0;font-size:20px;font-weight:600;color:#171717;line-height:1.3;">Thanks for joining!</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:16px 32px 0 32px;font-size:14px;color:#333333;line-height:1.6;">
-              Hi {first_name_esc or "there"}, thank you for joining <strong>{title_esc}</strong> — I really enjoyed our conversation.
-              Looking forward to catching up again soon!
-            </td>
-          </tr>"""
+    inner = _narrative(
+        f'Hi {first_name_esc or "there"}, thank you for joining <strong style="color:#f0f0f2">{title_esc}</strong> — '
+        f"I really enjoyed our conversation. Looking forward to catching up again soon!"
+    )
 
-    html_body = _wrap_card("Thank you", inner_rows)
+    html_body = _shell("thanks", "Thank you", "Thanks for joining!", inner, banner_url)
     return _send_html_email(to_email, f"Thank you for joining — {title_esc}", html_body)

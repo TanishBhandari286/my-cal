@@ -117,10 +117,20 @@ class AIQuery(BaseModel):
 
 
 class AIAction(BaseModel):
-    action: str          # "created" | "updated" | "deleted"
+    action: str          # "created" | "updated" | "deleted" | "confirm_required" | "set_event_completion" | "failed"
     event_id: Optional[str] = None
     event_title: Optional[str] = None
     message: Optional[str] = None
+    # Only set when action == "confirm_required" — the frontend echoes these back
+    # to POST /api/ai/confirm once the user approves. The server re-validates
+    # ownership from scratch at that point; nothing here is trusted as-is.
+    tool_name: Optional[str] = None
+    tool_args: Optional[dict] = None
+
+
+class AIConfirmRequest(BaseModel):
+    tool_name: str
+    tool_args: dict
 
 
 class AIResponse(BaseModel):

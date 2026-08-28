@@ -77,6 +77,12 @@ async def google_callback(
 
     logger.info("[AUTH] code exchange OK for %s (google_id=%s)", profile.get("email"), profile.get("google_id"))
 
+    if not profile.get("email_verified"):
+        # Account-linking-by-email below trusts this claim — an unverified email
+        # could let someone sign in as a different existing account.
+        logger.warning("[AUTH] rejected sign-in with unverified email: %s", profile.get("email"))
+        return RedirectResponse(f"{FRONTEND_URL}/login?error=email_not_verified")
+
     result = await db.execute(select(User).where(User.google_id == profile["google_id"]))
     user = result.scalar_one_or_none()
     is_new_user = False

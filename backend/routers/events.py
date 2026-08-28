@@ -22,6 +22,7 @@ from schemas import (
 )
 from services.crypto_service import decrypt
 from services.email_service import (
+    resolve_banner_url,
     send_event_cancelled_email,
     send_event_email,
     send_event_updated_email,
@@ -37,8 +38,9 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 MEANINGFUL_FIELDS = {"title", "start_time", "end_time", "location", "meet_link"}
 
 
-def _notify_contacts(event: Event, contacts=None):
+def _notify_contacts(event: Event, owner: User, contacts=None):
     """Send invitation emails to the given contacts (defaults to all of the event's)."""
+    banner_url = resolve_banner_url(owner)
     for contact in (event.contacts if contacts is None else contacts):
         send_event_email(
             to_email=contact.email,
@@ -48,11 +50,13 @@ def _notify_contacts(event: Event, contacts=None):
             end_time=event.end_time,
             description=event.description,
             meet_link=event.meet_link,
+            banner_url=banner_url,
         )
 
 
-def _notify_contacts_updated(event: Event, contacts=None):
+def _notify_contacts_updated(event: Event, owner: User, contacts=None):
     """Politely notify the given contacts (defaults to all of the event's) that details changed."""
+    banner_url = resolve_banner_url(owner)
     for contact in (event.contacts if contacts is None else contacts):
         send_event_updated_email(
             to_email=contact.email,
@@ -62,17 +66,20 @@ def _notify_contacts_updated(event: Event, contacts=None):
             end_time=event.end_time,
             location=event.location,
             meet_link=event.meet_link,
+            banner_url=banner_url,
         )
 
 
-def _notify_contacts_cancelled(contacts, title: str, start_time):
+def _notify_contacts_cancelled(contacts, title: str, start_time, owner: User):
     """Politely notify contacts that this event has been cancelled."""
+    banner_url = resolve_banner_url(owner)
     for contact in contacts:
         send_event_cancelled_email(
             to_email=contact.email,
             to_name=contact.name,
             title=title,
             start_time=start_time,
+            banner_url=banner_url,
         )
 
 
@@ -107,15 +114,17 @@ async def create_event(
     await db.commit()
     await db.refresh(event)
 
-    if contacts:
-        _notify_contacts(event)
-
+    # Push first — for a meeting with no manually-set meet_link, this is what
+    # generates a real Google Meet link, so the invite below can include it.
     await push_event(db, current_user, event)
     # push_event's internal commit triggers the onupdate=func.now() on updated_at,
     # which SQLAlchemy then marks as needing a fresh read — refresh it now, inside
     # the request's async context, so response serialization doesn't try (and fail)
     # to lazy-load it after the fact.
     await db.refresh(event)
+
+    if contacts:
+        _notify_contacts(event, current_user)
 
     return event
 
@@ -217,18 +226,20 @@ async def update_event(
     removed_contacts = [c for c in old_contacts if c.id not in new_contact_ids]
     kept_contacts = [c for c in new_contacts if c.id in old_contact_ids]
 
+    # Push first — if contacts were just added to a previously-solo event, this is
+    # what generates a real Google Meet link, so the invite below can include it.
+    await push_event(db, current_user, event)
+    await db.refresh(event)  # see create_event for why this is needed after push_event
+
     # Newly added contacts get a real invite (they never saw the original one),
     # removed contacts get a cancellation notice, and only contacts who were
     # already on the event get an "updated" email for a meaningful-field change.
     if added_contacts:
-        _notify_contacts(event, added_contacts)
+        _notify_contacts(event, current_user, added_contacts)
     if removed_contacts:
-        _notify_contacts_cancelled(removed_contacts, event.title, event.start_time)
+        _notify_contacts_cancelled(removed_contacts, event.title, event.start_time, current_user)
     if meaningful_changed and kept_contacts:
-        _notify_contacts_updated(event, kept_contacts)
-
-    await push_event(db, current_user, event)
-    await db.refresh(event)  # see create_event for why this is needed after push_event
+        _notify_contacts_updated(event, current_user, kept_contacts)
 
     return event
 
@@ -252,7 +263,7 @@ async def delete_event(
     await db.commit()
 
     if contacts:
-        _notify_contacts_cancelled(contacts, title, start_time)
+        _notify_contacts_cancelled(contacts, title, start_time, current_user)
 
     await delete_event_on_google(db, current_user, google_event_id, google_calendar_id)
 
@@ -279,7 +290,7 @@ async def reschedule_event(
     await db.refresh(event)
 
     if event.contacts:
-        _notify_contacts_updated(event)
+        _notify_contacts_updated(event, current_user)
 
     await push_event(db, current_user, event)
     await db.refresh(event)  # see create_event for why this is needed after push_event
@@ -334,7 +345,7 @@ async def export_ical(
     return Response(
         content=ics_content,
         media_type="text/calendar",
-        headers={"Content-Disposition": "attachment; filename=tanish-calendar.ics"},
+        headers={"Content-Disposition": "attachment; filename=calendar.ics"},
     )
 
 

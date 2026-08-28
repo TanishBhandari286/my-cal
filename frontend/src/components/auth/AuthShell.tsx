@@ -51,8 +51,7 @@ export default function AuthShell({
               <CalendarMark size={48} />
             </div>
             <div>
-              <span className="font-display text-2xl font-bold text-white">Tanish</span>
-              <span className="font-display text-2xl font-bold gradient-text">'s Calendar</span>
+              <span className="font-display text-2xl font-bold gradient-text">Calendar</span>
             </div>
           </div>
         </div>
@@ -106,7 +105,7 @@ export default function AuthShell({
 
         <div className="flex lg:hidden items-center gap-2 mb-8">
           <CalendarMark size={36} />
-          <span className="font-display text-xl font-bold text-white">Tanish&apos;s Calendar</span>
+          <span className="font-display text-xl font-bold text-white">Calendar</span>
         </div>
 
         <div className={`w-full max-w-md ${mounted ? "animate-fade-in-scale" : "opacity-0"}`}>

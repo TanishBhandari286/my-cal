@@ -1,10 +1,31 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Sparkles, CheckCircle, Trash2, PenLine, User, Zap, Calendar, Clock, ArrowUp, MessageSquarePlus } from "lucide-react";
-import { queryAI, getChatHistory, clearChatHistory, type AIAction } from "../../lib/api";
+import { Sparkles, CheckCircle, Trash2, PenLine, User, Zap, Calendar, Clock, ArrowUp, MessageSquarePlus, AlertTriangle, XCircle } from "lucide-react";
+import { queryAI, confirmAiAction, getChatHistory, clearChatHistory, getContacts, type AIAction } from "../../lib/api";
 import { cn } from "../../lib/utils";
-import type { AIMessage } from "../../types";
+import type { AIMessage, Contact } from "../../types";
+
+/* ─── @mention detection ─────────────────────────────────────────────────
+ * Finds the "@query" run immediately before the cursor, if any — the "@" must
+ * sit at the start of the message or right after whitespace (so it doesn't
+ * fire mid-email-address), and nothing but non-whitespace may follow it up
+ * to the cursor. */
+function getActiveMention(text: string, cursor: number): { start: number; query: string } | null {
+  const upToCursor = text.slice(0, cursor);
+  const atIndex = upToCursor.lastIndexOf("@");
+  if (atIndex === -1) return null;
+  const query = upToCursor.slice(atIndex + 1);
+  if (/\s/.test(query)) return null;
+  const charBefore = atIndex > 0 ? upToCursor[atIndex - 1] : "";
+  if (charBefore && !/\s/.test(charBefore)) return null;
+  return { start: atIndex, query };
+}
+
+function avatarColor(name: string) {
+  const hue = (name.charCodeAt(0) * 37 + (name.charCodeAt(1) || 0) * 7) % 360;
+  return `hsl(${hue}, 55%, 35%)`;
+}
 
 /* ─── Suggestion chips ───────────────────────────────────────────────── */
 const SUGGESTIONS = [
@@ -19,10 +40,12 @@ const SUGGESTIONS = [
 /* ─── Action badge ───────────────────────────────────────────────────── */
 function ActionBadge({ action }: { action: AIAction }) {
   const cfg = {
-    created: { icon: CheckCircle, label: "Created", bg: "rgba(52,211,153,0.1)",  border: "rgba(52,211,153,0.3)",  color: "#34d399" },
-    updated: { icon: PenLine,     label: "Updated", bg: "rgba(99,102,241,0.1)",  border: "rgba(99,102,241,0.3)",  color: "#818cf8" },
-    deleted: { icon: Trash2,      label: "Deleted", bg: "rgba(248,113,113,0.1)", border: "rgba(248,113,113,0.3)", color: "#f87171" },
-  }[action.action as "created" | "updated" | "deleted"] ?? {
+    created:   { icon: CheckCircle,    label: "Created",   bg: "rgba(52,211,153,0.1)",  border: "rgba(52,211,153,0.3)",  color: "#34d399" },
+    updated:   { icon: PenLine,        label: "Updated",   bg: "rgba(99,102,241,0.1)",  border: "rgba(99,102,241,0.3)",  color: "#818cf8" },
+    deleted:   { icon: Trash2,         label: "Deleted",   bg: "rgba(248,113,113,0.1)", border: "rgba(248,113,113,0.3)", color: "#f87171" },
+    cancelled: { icon: XCircle,        label: "Cancelled", bg: "rgba(255,255,255,0.05)", border: "rgba(255,255,255,0.12)", color: "#9ca3af" },
+    failed:    { icon: AlertTriangle,  label: "Failed",    bg: "rgba(248,113,113,0.08)", border: "rgba(248,113,113,0.25)", color: "#f87171" },
+  }[action.action as "created" | "updated" | "deleted" | "cancelled" | "failed"] ?? {
     icon: CheckCircle, label: action.action, bg: "rgba(255,255,255,0.05)", border: "rgba(255,255,255,0.1)", color: "#888",
   };
   const Icon = cfg.icon;
@@ -34,6 +57,91 @@ function ActionBadge({ action }: { action: AIAction }) {
       <Icon size={10} />
       {cfg.label}: <strong>{action.event_title ?? "event"}</strong>
     </span>
+  );
+}
+
+/* ─── Confirm-required card (destructive AI actions need a click) ──────── */
+function ConfirmActionCard({
+  action, pending, onConfirm, onCancel,
+}: {
+  action: AIAction;
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const destructive = action.tool_name === "delete_event";
+  const accent = destructive ? "#f87171" : "#818cf8";
+  return (
+    <div
+      className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs animate-fade-in"
+      style={{ background: destructive ? "rgba(248,113,113,0.08)" : "rgba(99,102,241,0.08)", border: `1px solid ${destructive ? "rgba(248,113,113,0.3)" : "rgba(99,102,241,0.3)"}` }}
+    >
+      <AlertTriangle size={13} style={{ color: accent, flexShrink: 0 }} />
+      <span className="text-neutral-200">{action.message}</span>
+      <div className="flex items-center gap-1.5 ml-1 flex-shrink-0">
+        <button
+          onClick={onConfirm}
+          disabled={pending}
+          className="px-2.5 py-1 rounded-lg font-semibold disabled:opacity-50 transition-opacity"
+          style={{ background: accent, color: "#05060a" }}
+        >
+          {pending ? "Working…" : "Confirm"}
+        </button>
+        <button
+          onClick={onCancel}
+          disabled={pending}
+          className="px-2.5 py-1 rounded-lg font-semibold text-neutral-400 hover:text-white disabled:opacity-50 transition-colors"
+          style={{ border: "1px solid rgba(255,255,255,0.12)" }}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ─── @mention dropdown ──────────────────────────────────────────────── */
+function MentionDropdown({
+  results, activeIndex, onHover, onSelect,
+}: {
+  results: Contact[];
+  activeIndex: number;
+  onHover: (i: number) => void;
+  onSelect: (c: Contact) => void;
+}) {
+  return (
+    <div
+      className="absolute left-0 right-0 bottom-full mb-2 rounded-xl border border-neutral-800 bg-neutral-900 shadow-2xl overflow-hidden animate-fade-in z-20"
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500 border-b border-neutral-800">
+        Mention a contact
+      </div>
+      <div className="max-h-56 overflow-y-auto py-1">
+        {results.map((c, idx) => (
+          <button
+            key={c.id}
+            onClick={() => onSelect(c)}
+            onMouseEnter={() => onHover(idx)}
+            className={cn(
+              "w-full flex items-center gap-3 px-3 py-2 text-left transition-colors",
+              idx === activeIndex ? "bg-neutral-800" : "hover:bg-neutral-800/60"
+            )}
+          >
+            <div
+              className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold text-white"
+              style={{ background: avatarColor(c.name) }}
+            >
+              {c.name.slice(0, 2).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm text-white truncate">{c.name}</p>
+              <p className="text-xs text-neutral-500 truncate">{c.email}</p>
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -52,9 +160,26 @@ export default function AIChatInterface({ onCalendarChange }: Props) {
   const [input, setInput]       = useState("");
   const [loading, setLoading]   = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [resolvedActions, setResolvedActions] = useState<Record<string, AIAction>>({});
+  const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
   const bottomRef  = useRef<HTMLDivElement>(null);
   const inputRef   = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const mentionResults = mention
+    ? contacts.filter(c => c.name.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 6)
+    : [];
+
+  useEffect(() => {
+    setMentionIndex(0);
+  }, [mention?.query]);
+
+  useEffect(() => {
+    getContacts().then(setContacts).catch(() => {});
+  }, []);
 
   useEffect(() => {
     getChatHistory()
@@ -88,6 +213,7 @@ export default function AIChatInterface({ onCalendarChange }: Props) {
 
     setMessages(prev => [...prev, { role: "user", content: trimmed, timestamp: new Date() }]);
     setInput("");
+    setMention(null);
     if (inputRef.current) {
       inputRef.current.style.height = "auto";
     }
@@ -113,7 +239,77 @@ export default function AIChatInterface({ onCalendarChange }: Props) {
     }
   }, [loading, onCalendarChange]);
 
-  const handleKey = (e: React.KeyboardEvent) => {
+  const handleConfirm = useCallback(async (key: string, action: AIAction) => {
+    if (!action.tool_name || !action.tool_args) return;
+    setConfirmingKey(key);
+    try {
+      const result = await confirmAiAction(action.tool_name, action.tool_args);
+      setResolvedActions(prev => ({ ...prev, [key]: result.actions[0] ?? { action: "failed", message: "No response" } }));
+      onCalendarChange?.();
+    } catch {
+      setResolvedActions(prev => ({ ...prev, [key]: { action: "failed", message: "Could not complete the action" } }));
+    } finally {
+      setConfirmingKey(null);
+    }
+  }, [onCalendarChange]);
+
+  const handleCancel = useCallback((key: string) => {
+    setResolvedActions(prev => ({ ...prev, [key]: { action: "cancelled", message: "Cancelled" } }));
+  }, []);
+
+  const insertMention = useCallback((contact: Contact) => {
+    if (!mention) return;
+    const cursor = inputRef.current?.selectionStart ?? input.length;
+    const before = input.slice(0, mention.start);
+    const after = input.slice(cursor);
+    // Only add a trailing space when the text after the cursor doesn't already
+    // start with one — mentioning someone mid-sentence shouldn't double it up.
+    const insertText = `@${contact.name}${after.length === 0 || !/^\s/.test(after) ? " " : ""}`;
+    const newValue = before + insertText + after;
+    const newCursor = before.length + insertText.length;
+
+    setInput(newValue);
+    setMention(null);
+
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.selectionStart = el.selectionEnd = newCursor;
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 140) + "px";
+    });
+  }, [input, mention]);
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const value = e.target.value;
+    setInput(value);
+    setMention(getActiveMention(value, e.target.selectionStart));
+  };
+
+  const handleKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mention && mentionResults.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setMentionIndex(i => (i + 1) % mentionResults.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setMentionIndex(i => (i - 1 + mentionResults.length) % mentionResults.length);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        insertMention(mentionResults[mentionIndex]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMention(null);
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); }
   };
 
@@ -233,7 +429,22 @@ export default function AIChatInterface({ onCalendarChange }: Props) {
                   {/* Action badges */}
                   {msg.role === "assistant" && msg.actions && msg.actions.length > 0 && (
                     <div className="flex flex-wrap gap-2">
-                      {msg.actions.map((a, j) => <ActionBadge key={j} action={a} />)}
+                      {msg.actions.map((a, j) => {
+                        const key = `${i}-${j}`;
+                        const resolved = resolvedActions[key];
+                        if (a.action === "confirm_required" && !resolved) {
+                          return (
+                            <ConfirmActionCard
+                              key={j}
+                              action={a}
+                              pending={confirmingKey === key}
+                              onConfirm={() => handleConfirm(key, a)}
+                              onCancel={() => handleCancel(key)}
+                            />
+                          );
+                        }
+                        return <ActionBadge key={j} action={resolved ?? a} />;
+                      })}
                     </div>
                   )}
                 </div>
@@ -263,12 +474,20 @@ export default function AIChatInterface({ onCalendarChange }: Props) {
       <div className="relative z-10 px-4 pb-6 pt-3 flex-shrink-0 border-t border-neutral-900">
         <div className="max-w-3xl mx-auto">
           <div className="relative flex items-end gap-2 bg-neutral-900 rounded-xl border border-neutral-800 px-3 py-2 transition-colors focus-within:border-neutral-700">
+            {mention && mentionResults.length > 0 && (
+              <MentionDropdown
+                results={mentionResults}
+                activeIndex={mentionIndex}
+                onHover={setMentionIndex}
+                onSelect={insertMention}
+              />
+            )}
             <textarea
               ref={inputRef}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={handleInputChange}
               onKeyDown={handleKey}
-              placeholder="Ask anything or give a command…"
+              placeholder="Ask anything, or type @ to mention a contact…"
               rows={1}
               className="flex-1 bg-transparent resize-none focus:outline-none text-white text-sm placeholder:text-neutral-500 py-2"
               style={{ maxHeight: "140px" }}
@@ -298,7 +517,7 @@ export default function AIChatInterface({ onCalendarChange }: Props) {
           <p className="text-center mt-3 text-xs text-neutral-700">
             <span className="text-neutral-500">↵ Enter</span> to send &nbsp;·&nbsp;
             <span className="text-neutral-500">Shift+Enter</span> for newline &nbsp;·&nbsp;
-            AI can create, update &amp; delete events
+            <span className="text-neutral-500">@</span> to mention a contact
           </p>
         </div>
       </div>

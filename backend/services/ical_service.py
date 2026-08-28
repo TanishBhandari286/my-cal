@@ -18,7 +18,7 @@ def generate_ical(events: list[Event]) -> str:
         iCalendar string.
     """
     cal = Calendar()
-    cal.add("prodid", "-//Tanish Calendar//EN")
+    cal.add("prodid", "-//Personal Calendar//EN")
     cal.add("version", "2.0")
 
     for ev in events:

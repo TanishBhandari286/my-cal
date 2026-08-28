@@ -75,6 +75,7 @@ def extract_profile(token_response: dict) -> dict:
     return {
         "google_id": claims["sub"],
         "email": claims["email"],
+        "email_verified": claims.get("email_verified", False),
         "name": claims.get("name"),
         "picture": claims.get("picture"),
     }

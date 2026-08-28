@@ -7,7 +7,7 @@ import pytz
 from sqlalchemy import select
 
 from models import Event, User
-from services.email_service import send_meeting_reminder_email, send_thank_you_email
+from services.email_service import resolve_banner_url, send_meeting_reminder_email, send_thank_you_email
 
 IST = pytz.timezone("Asia/Kolkata")
 
@@ -49,6 +49,8 @@ async def send_pending_reminders(session_factory) -> dict:
             all_ok = True
 
             owner = owners_by_id.get(event.user_id)
+            banner_url = resolve_banner_url(owner)
+
             if owner:
                 ok = send_meeting_reminder_email(
                     to_email=owner.email,
@@ -57,6 +59,7 @@ async def send_pending_reminders(session_factory) -> dict:
                     start_time=event.start_time,
                     meet_link=event.meet_link,
                     location=event.location,
+                    banner_url=banner_url,
                 )
                 if ok:
                     sent += 1
@@ -72,6 +75,7 @@ async def send_pending_reminders(session_factory) -> dict:
                     start_time=event.start_time,
                     meet_link=event.meet_link,
                     location=event.location,
+                    banner_url=banner_url,
                 )
                 if ok:
                     sent += 1
@@ -109,16 +113,24 @@ async def send_pending_thank_yous(session_factory) -> dict:
         )
         events = result.scalars().all()
 
+        user_ids = {event.user_id for event in events if event.user_id}
+        owners_by_id: dict = {}
+        if user_ids:
+            owners_result = await session.execute(select(User).where(User.id.in_(user_ids)))
+            owners_by_id = {u.id: u for u in owners_result.scalars().all()}
+
         sent = 0
         failed = 0
         for event in events:
             if event.end_time > max_age:
                 all_ok = True
+                banner_url = resolve_banner_url(owners_by_id.get(event.user_id))
                 for contact in event.contacts:
                     ok = send_thank_you_email(
                         to_email=contact.email,
                         to_name=contact.name,
                         title=event.title,
+                        banner_url=banner_url,
                     )
                     if ok:
                         sent += 1

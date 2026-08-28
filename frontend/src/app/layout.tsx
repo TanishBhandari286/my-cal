@@ -113,7 +113,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <head>
-        <title>{"Tanish's Calendar"}</title>
+        <title>{"Calendar"}</title>
         <meta name="description" content="Personal calendar with AI assistant" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </head>

@@ -40,7 +40,11 @@ TOOLS = [
                     "location": {"type": "string", "description": "Optional location"},
                     "meet_link": {
                         "type": "string",
-                        "description": "Google Meet link. Use https://meet.tanish.cloud for any meeting with contacts.",
+                        "description": (
+                            "Only set this if the user gave you a specific link to use. Otherwise omit it — "
+                            "if the user has Google Calendar connected, a real Google Meet link is generated "
+                            "automatically for any meeting with contacts."
+                        ),
                     },
                     "contact_ids": {
                          "type": "array",
@@ -285,9 +289,13 @@ async def query_calendar(
         "- The contacts list contains people the user knows — name, email, and id for each.\n"
         "- When the user says 'schedule a meeting with X' or 'set up a call with X', find X in the contacts list\n"
         "  and pass their id in the contact_ids parameter of create_event.\n"
+        "- A '@Name' token (from the app's contact-mention autocomplete) is always an exact match against a\n"
+        "  contact's saved name — resolve it directly to that contact's id with full confidence, not a fuzzy\n"
+        "  guess, and drop the '@' when referring to them in your reply.\n"
         "- If you cannot find the person in contacts, tell the user and ask them to add the contact first.\n"
-        "- When creating an event with contacts (a meeting), ALWAYS include meet_link: 'https://meet.tanish.cloud'.\n"
-        "- For events without contacts (personal reminders), do NOT include meet_link.\n"
+        "- Do NOT invent or include a meet_link yourself — leave it unset unless the user gave you a specific "
+        "link to use. A real Google Meet link is generated automatically after the event is created, for any "
+        "meeting with contacts, if the user has Google Calendar connected.\n"
         "- Whenever contact_ids is non-empty, you MUST also write email_subject and email_body yourself, "
         "tailored to what the user actually asked for. Infer the purpose from the request (e.g. 'an hour of "
         "kubernetes study with X' implies a focused, collaborative study session on Kubernetes) and write with "
