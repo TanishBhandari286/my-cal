@@ -75,10 +75,10 @@ export default function WeekView({ date, events, onSlotClick, onEventClick }: Pr
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <div ref={scrollRef} className="flex-1 overflow-auto">
-        <div style={{ width: DAY_LABEL_WIDTH + totalWidth, minWidth: "100%" }}>
+        <div className="flex flex-col" style={{ width: DAY_LABEL_WIDTH + totalWidth, minWidth: "100%", minHeight: "100%" }}>
           {/* ── Hour header ── */}
           <div
-            className="flex sticky top-0 z-20"
+            className="flex sticky top-0 z-20 flex-shrink-0"
             style={{ background: "var(--bg-base)", borderBottom: "1px solid var(--border-subtle)" }}
           >
             <div
@@ -100,19 +100,21 @@ export default function WeekView({ date, events, onSlotClick, onEventClick }: Pr
             ))}
           </div>
 
-          {/* ── Day rows ── */}
+          {/* ── Day rows — each takes an equal share of whatever height is left,
+               same as day columns used to equally share the available width ── */}
+          <div className="flex flex-col flex-1">
           {days.map((day) => {
             const isToday = isSameDay(day, new Date());
             const dayEvents = events.filter((ev) => isSameDay(new Date(ev.start_time), day));
             const blocks = layoutEvents(dayEvents);
             const lanes = Math.max(1, ...blocks.map((b) => b.totalColumns));
-            const rowHeight = lanes * LANE_HEIGHT + 14;
+            const minRowHeight = lanes * LANE_HEIGHT + 14;
 
             return (
               <div
                 key={day.toISOString()}
-                className="flex relative"
-                style={{ borderBottom: "1px solid var(--border-subtle)", height: rowHeight }}
+                className="flex relative flex-1"
+                style={{ borderBottom: "1px solid var(--border-subtle)", minHeight: minRowHeight }}
               >
                 {/* Day label gutter — sticky while hours scroll underneath */}
                 <div
@@ -177,56 +179,64 @@ export default function WeekView({ date, events, onSlotClick, onEventClick }: Pr
                     </div>
                   )}
 
-                  {/* Event blocks */}
-                  {blocks.map(({ event, column, top, height }) => {
-                    const color = event.color || EVENT_COLORS[0].value;
-
-                    return (
-                      <div
-                        key={event.id}
-                        className="week-event-pill absolute rounded-md overflow-hidden transition-all duration-100 flex items-center gap-1.5"
-                        style={{
-                          left: `${top}px`,
-                          width: `${Math.max(height, 44)}px`,
-                          top: `${column * LANE_HEIGHT + 5}px`,
-                          height: `${LANE_HEIGHT - 5}px`,
-                          background: `${color}dd`,
-                          border: `1px solid ${color}`,
-                          padding: "0 6px",
-                          cursor: "pointer",
-                          zIndex: 10,
-                          opacity: event.completion_status === "missed" ? 0.45 : 1,
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onEventClick(event, e);
-                        }}
-                        onMouseEnter={(e) => {
-                          (e.currentTarget as HTMLElement).style.filter = "brightness(1.15)";
-                          (e.currentTarget as HTMLElement).style.zIndex = "20";
-                        }}
-                        onMouseLeave={(e) => {
-                          (e.currentTarget as HTMLElement).style.filter = "none";
-                          (e.currentTarget as HTMLElement).style.zIndex = "10";
-                        }}
-                      >
-                        <p
-                          className="font-semibold leading-tight truncate"
-                          style={{
-                            color: "white",
-                            fontSize: "11px",
-                            textDecoration: event.completion_status === "completed" ? "line-through" : "none",
-                          }}
-                        >
-                          {event.title}
-                        </p>
+                  {/* Event lanes — flex rows sharing the day row's actual (browser-computed)
+                      height equally, so a pill scales with real row height instead of
+                      sitting at a fixed pixel offset that looks stranded once rows flex. */}
+                  <div className="relative flex flex-col h-full">
+                    {Array.from({ length: lanes }, (_, laneIdx) => (
+                      <div key={laneIdx} className="relative flex-1">
+                        {blocks.filter((b) => b.column === laneIdx).map(({ event, top, height }) => {
+                          const color = event.color || EVENT_COLORS[0].value;
+                          return (
+                            <div
+                              key={event.id}
+                              className="week-event-pill absolute rounded-md overflow-hidden transition-all duration-100 flex items-center gap-1.5"
+                              style={{
+                                left: `${top}px`,
+                                width: `${Math.max(height, 44)}px`,
+                                top: "2px",
+                                bottom: "2px",
+                                background: `${color}dd`,
+                                border: `1px solid ${color}`,
+                                padding: "0 6px",
+                                cursor: "pointer",
+                                zIndex: 10,
+                                opacity: event.completion_status === "missed" ? 0.45 : 1,
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onEventClick(event, e);
+                              }}
+                              onMouseEnter={(e) => {
+                                (e.currentTarget as HTMLElement).style.filter = "brightness(1.15)";
+                                (e.currentTarget as HTMLElement).style.zIndex = "20";
+                              }}
+                              onMouseLeave={(e) => {
+                                (e.currentTarget as HTMLElement).style.filter = "none";
+                                (e.currentTarget as HTMLElement).style.zIndex = "10";
+                              }}
+                            >
+                              <p
+                                className="font-semibold leading-tight truncate"
+                                style={{
+                                  color: "white",
+                                  fontSize: "11px",
+                                  textDecoration: event.completion_status === "completed" ? "line-through" : "none",
+                                }}
+                              >
+                                {event.title}
+                              </p>
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
               </div>
             );
           })}
+          </div>
         </div>
       </div>
     </div>
