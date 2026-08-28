@@ -34,9 +34,15 @@ export function layoutEvents(events: Event[], pxPerHour: number = HOUR_HEIGHT): 
     const start = new Date(ev.start_time);
     const end = new Date(ev.end_time);
     const startMin = timeToMinutes(start);
-    const endMin = Math.max(timeToMinutes(end), startMin + 30); // min 30 min height
+    // Real elapsed duration from the timestamps themselves, not from independently
+    // re-deriving each side's local time-of-day: for an event whose local end time
+    // lands on the next calendar day (e.g. 11:00 PM-12:00 AM in the viewer's zone),
+    // timeToMinutes(end) alone would read as *earlier* than timeToMinutes(start) —
+    // that used to trip the "min 30 min" floor below and collapse any midnight-
+    // crossing event to 30 minutes wide regardless of its actual length.
+    const durationMin = Math.max((end.getTime() - start.getTime()) / 60_000, 30); // min 30 min for legibility
     const top = (startMin / 60) * pxPerHour;
-    const height = Math.max(((endMin - startMin) / 60) * pxPerHour, 28);
+    const height = Math.max((durationMin / 60) * pxPerHour, 28);
     return { event: ev, column: 0, totalColumns: 1, top, height };
   });
 
