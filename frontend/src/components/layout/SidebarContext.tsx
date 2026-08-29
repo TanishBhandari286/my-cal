@@ -5,18 +5,21 @@ import { createContext, useContext, useState, ReactNode } from "react";
 interface SidebarContextValue {
   open: boolean;
   toggle: () => void;
+  close: () => void;
 }
 
 const SidebarContext = createContext<SidebarContextValue>({
   open: false,
   toggle: () => {},
+  close: () => {},
 });
 
 export function SidebarProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const toggle = () => setOpen((prev) => !prev);
+  const close = () => setOpen(false);
   return (
-    <SidebarContext.Provider value={{ open, toggle }}>
+    <SidebarContext.Provider value={{ open, toggle, close }}>
       {children}
     </SidebarContext.Provider>
   );

@@ -8,7 +8,7 @@ import { scaleLinear } from "@tanstack/charts/scales/linear";
 
 const C = {
   purple: "#a78bfa",
-  indigo: "#6366f1",
+  indigo: "#818cf8",
 };
 
 export default function WeeklyTrendChart({ data, avg }: { data: number[]; avg: number }) {

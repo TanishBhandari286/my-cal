@@ -95,7 +95,7 @@ export default function CalendarView() {
   }));
 
   const eventStyleGetter = (event: { resource?: Event }) => {
-    const color = event.resource?.color || "#6366f1";
+    const color = event.resource?.color || "#818cf8";
     return {
       style: {
         backgroundColor: color,
@@ -209,7 +209,7 @@ export default function CalendarView() {
 
   return (
     <div
-      className="flex flex-col h-screen overflow-hidden"
+      className="flex flex-col h-full overflow-hidden"
       style={{ background: "var(--bg-base)" }}
     >
       {/* ── Top Bar ── */}
@@ -221,7 +221,7 @@ export default function CalendarView() {
         }}
       >
         {/* Left: Nav controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap gap-y-2">
           <div className="flex items-center gap-1">
             <button
               onClick={() => navigate("prev")}
@@ -294,14 +294,16 @@ export default function CalendarView() {
           </div>
         </div>
 
-        {/* Right: New Event button */}
+        {/* Right: New Event button — full-width CTA on its own row on mobile
+            (deliberate, not an accidental flex-wrap orphan), flush right
+            next to the search box on desktop like before. */}
         <button
           onClick={() => {
             setEditEvent(undefined);
             setDefaultSlot(undefined);
             setModalOpen(true);
           }}
-          className="btn-primary flex items-center gap-2 px-4 py-2 text-sm ml-auto"
+          className="btn-primary flex items-center justify-center gap-2 px-4 py-2 text-sm w-full sm:w-auto sm:ml-auto"
         >
           <Plus size={15} />
           New Event
@@ -321,8 +323,11 @@ export default function CalendarView() {
             />
           </div>
 
-          {/* Upcoming events, with tick / cross completion */}
-          <UpcomingEventsPanel />
+          {/* Upcoming events, with tick / cross completion — desktop/tablet only,
+              the week grid needs the full width to stay usable on mobile */}
+          <div className="hidden md:flex">
+            <UpcomingEventsPanel />
+          </div>
         </div>
       ) : (
         <div className="flex flex-1 overflow-hidden">

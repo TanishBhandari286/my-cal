@@ -12,7 +12,7 @@ import {
 import { getInsights, type InsightsData } from "../../lib/api";
 
 const C = {
-  indigo:   "#6366f1",
+  indigo:   "#818cf8",
   purple:   "#a78bfa",
   green:    "#34d399",
   red:      "#f87171",
@@ -93,7 +93,7 @@ function ChartCard({ children, icon: Icon, iconColor, title }: {
   children: React.ReactNode; icon: any; iconColor: string; title: string;
 }) {
   return (
-    <div className="rounded-2xl p-6" style={{ background: C.bgCard, border: `1px solid ${C.border}` }}>
+    <div className="rounded-2xl p-4 sm:p-6" style={{ background: C.bgCard, border: `1px solid ${C.border}` }}>
       <div className="flex items-center gap-2.5 mb-5">
         <Icon size={16} style={{ color: iconColor }} />
         <h3 className="text-sm font-semibold uppercase tracking-wider" style={{ color: C.textMuted }}>{title}</h3>
@@ -106,9 +106,18 @@ function ChartCard({ children, icon: Icon, iconColor, title }: {
 export default function InsightsPage() {
   const [data, setData] = useState<InsightsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [compact, setCompact] = useState(false);
 
   useEffect(() => {
     getInsights().then(setData).catch(console.error).finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    setCompact(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setCompact(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
   }, []);
 
   if (loading) {
@@ -116,7 +125,7 @@ export default function InsightsPage() {
       <div className="min-h-screen flex items-center justify-center" style={{ background: "#000" }}>
         <div className="flex flex-col items-center gap-4">
           <div className="w-14 h-14 rounded-2xl flex items-center justify-center"
-            style={{ background: "linear-gradient(135deg, #6366f1, #a78bfa)", animation: "pulse 2s infinite" }}>
+            style={{ background: "linear-gradient(135deg, #818cf8, #a78bfa)", animation: "pulse 2s infinite" }}>
             <Activity size={26} className="text-white" />
           </div>
           <p style={{ color: C.textMuted }}>Loading insights…</p>
@@ -139,34 +148,42 @@ export default function InsightsPage() {
   const tooltipLabelStyle: React.CSSProperties = { color: "#a0a0a0", fontSize: 12, fontWeight: 600, marginBottom: 4 };
   const tooltipItemStyle = { color: "#f5f5f5", fontSize: 13 }; 
 
+  const ringSize = compact ? 92 : 140;
+  const ringThickness = compact ? 9 : 14;
+
   return (
-    <div className="min-h-screen px-6 py-8 max-w-6xl mx-auto" style={{ background: "#000" }}>
-      <div className="mb-10">
+    <div className="min-h-screen px-4 sm:px-6 py-6 sm:py-8 max-w-6xl mx-auto" style={{ background: "#000" }}>
+      <div className="mb-6 sm:mb-10">
         <div className="flex items-center gap-3 mb-2">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center"
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
             style={{ background: "linear-gradient(135deg, #34d399, #059669)" }}>
             <BarChart2 size={20} className="text-white" />
           </div>
-          <h1 className="text-3xl font-bold" style={{ color: C.white, fontFamily: "'Outfit',sans-serif", letterSpacing: "-0.5px" }}>Insights</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: C.white, fontFamily: "'Outfit',sans-serif", letterSpacing: "-0.5px" }}>Insights</h1>
         </div>
         <p style={{ color: C.textMuted, fontSize: "15px" }}>Your productivity at a glance</p>
       </div>
 
-      <div className="rounded-2xl p-8 mb-6 flex items-center justify-around flex-wrap gap-6"
+      <div className="rounded-2xl p-4 sm:p-8 mb-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6 place-items-center"
         style={{ background: C.bgCard, border: `1px solid ${C.border}` }}>
         <RingGauge value={data.daily_productivity_score} max={100} color={C.green} label="Daily Score" unit="/100"
+          size={ringSize} thickness={ringThickness}
           sublabel={`${data.productive_today_min} min productive`} />
         <RingGauge value={data.weekly_productivity_score} max={Math.max(data.weekly_productivity_score, 100)}
-          color={C.indigo} label="Weekly Score" unit="pts" sublabel={`${data.productive_week_min} min productive`} />
+          color={C.indigo} label="Weekly Score" unit="pts" sublabel={`${data.productive_week_min} min productive`}
+          size={ringSize} thickness={ringThickness} />
         <RingGauge value={data.this_week.completed_hours} max={80} color={C.green} label="Hours This Week" unit="hrs"
+          size={ringSize} thickness={ringThickness}
           sublabel={`${data.this_week.hours}h scheduled`} />
         <RingGauge value={data.procrastination_score} max={80} color={C.red} label="Procrastination" unit="/80"
+          size={ringSize} thickness={ringThickness}
           sublabel={`${data.missed_this_week} missed`} />
         <RingGauge value={Math.min(data.all_time.events, 200)} max={200} color={C.orange} label="Total Events" unit="evts"
+          size={ringSize} thickness={ringThickness}
           sublabel={`${data.all_time.hours}h all-time`} />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
         <StatCard icon={Clock} label="Weekly Avg" value={`${data.avg_weekly_hours}h`} sub="avg hours per week" color={C.indigo} />
         <StatCard icon={TrendingUp} label="This Week" value={data.this_week.events} sub={`${data.this_week.hours}h total`} color={C.green} />
         <StatCard icon={Sun} label="Busiest Day" value={data.busiest_day} sub="historically" color={C.orange} />
@@ -175,7 +192,7 @@ export default function InsightsPage() {
           sub={data.productive_streak_days > 0 ? "consecutive days" : "start one today"} color={C.pink} />
       </div>
 
-      <div className="rounded-2xl p-6 mb-4" style={{ background: C.bgCard, border: `1px solid ${C.border}` }}>
+      <div className="rounded-2xl p-4 sm:p-6 mb-4" style={{ background: C.bgCard, border: `1px solid ${C.border}` }}>
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2.5">
             <TrendingUp size={16} style={{ color: C.purple }} />
@@ -184,7 +201,7 @@ export default function InsightsPage() {
             </h3>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 rounded-full"
-            style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.2)", color: C.indigo }}>
+            style={{ background: "rgba(129,140,248,0.1)", border: "1px solid rgba(129,140,248,0.2)", color: C.indigo }}>
             {data.avg_weekly_hours}h avg/wk
           </span>
         </div>
@@ -246,7 +263,7 @@ export default function InsightsPage() {
         </ChartCard>
       </div>
 
-      <div className="rounded-2xl p-6" style={{ background: C.bgCard, border: `1px solid ${C.border}` }}>
+      <div className="rounded-2xl p-4 sm:p-6" style={{ background: C.bgCard, border: `1px solid ${C.border}` }}>
         <div className="flex items-center gap-2.5 mb-5">
           <Target size={16} style={{ color: C.cyan }} />
           <h3 className="text-sm font-semibold uppercase tracking-wider" style={{ color: C.textMuted }}>
@@ -261,8 +278,8 @@ export default function InsightsPage() {
               return (
                 <div key={h} className="flex-1 rounded-sm transition-all duration-500"
                   style={{ height: "36px", minWidth: 0,
-                    background: `rgba(99,102,241,${0.05 + intensity * 0.95})`,
-                    boxShadow: intensity > 0.5 ? `0 0 8px rgba(99,102,241,${intensity * 0.4})` : "none" }}
+                    background: `rgba(129,140,248,${0.05 + intensity * 0.95})`,
+                    boxShadow: intensity > 0.5 ? `0 0 8px rgba(129,140,248,${intensity * 0.4})` : "none" }}
                   title={`${h===0?"12a":h<12?`${h}a`:h===12?"12p":`${h-12}p`}: ${data.activity_by_hour[h].toFixed(1)}h`} />
               );
             })}

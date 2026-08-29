@@ -91,7 +91,7 @@ export default function UpcomingEventsPanel() {
               const showDivider = label !== lastLabel;
               lastLabel = label;
               const status = event.completion_status;
-              const color = event.color || "#6366f1";
+              const color = event.color || "#818cf8";
 
               return (
                 <div key={event.id}>

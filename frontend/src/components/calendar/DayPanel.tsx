@@ -80,11 +80,10 @@ export default function DayPanel({ date, events, onClose, onSlotClick, onEventCl
 
   return (
     <div
-      className="flex flex-col h-full animate-slide-right"
+      className="flex flex-col h-full animate-slide-right fixed inset-0 z-40 w-full md:static md:z-auto md:w-[380px]"
       style={{
         background: "var(--bg-surface)",
         borderLeft: "1px solid var(--border-subtle)",
-        width: "380px",
         flexShrink: 0,
       }}
     >
@@ -229,7 +228,7 @@ export default function DayPanel({ date, events, onClose, onSlotClick, onEventCl
 
           {/* Event blocks */}
           {blocks.map(({ event, column, totalColumns, top, height }) => {
-            const color = event.color || "#6366f1";
+            const color = event.color || "#818cf8";
             const startFmt = format(new Date(event.start_time), "h:mm a");
             const endFmt = format(new Date(event.end_time), "h:mm a");
             const colWidth = `calc((100% - 56px) / ${totalColumns})`;

@@ -7,7 +7,7 @@ import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
 
 const C = {
-  indigo: "#6366f1",
+  indigo: "#818cf8",
 };
 
 export default function HoursByDayChart({ data }: { data: number[] }) {

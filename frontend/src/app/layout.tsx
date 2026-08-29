@@ -4,11 +4,13 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { format, addHours, parseISO } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
+import { Menu } from "lucide-react";
 import "./globals.css";
 import Sidebar from "../components/layout/Sidebar";
 import { SidebarProvider, useSidebar } from "../components/layout/SidebarContext";
 import { Toaster } from "../components/Toaster";
 import { getEvents } from "../lib/api";
+import { CalendarMark } from "../lib/logo";
 
 const IST = "Asia/Kolkata";
 
@@ -87,7 +89,7 @@ function NotificationChecker() {
 
 function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { open } = useSidebar();
+  const { open, toggle } = useSidebar();
 
   if (isAuthRoute(pathname)) {
     return <>{children}</>;
@@ -96,14 +98,42 @@ function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <Sidebar />
+
       <main
+        className="app-main"
         style={{
           marginLeft: open ? "var(--sidebar-expanded)" : "var(--sidebar-collapsed)",
           transition: "margin-left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-          minHeight: "100vh",
+          height: "100vh",
+          display: "flex",
+          flexDirection: "column",
         }}
       >
-        {children}
+        {/* Mobile-only top bar — the sidebar is an off-canvas drawer below the
+            lg breakpoint, so this is the only way to open it there. Part of
+            normal flow (not fixed) so the page body below gets h-full, real
+            height to fill, instead of every child re-claiming 100vh. */}
+        <div
+          className="lg:hidden flex items-center gap-3 px-4 flex-shrink-0"
+          style={{ height: "56px", background: "var(--bg-surface)", borderBottom: "1px solid var(--border-subtle)" }}
+        >
+          <button
+            onClick={toggle}
+            aria-label="Open menu"
+            className="w-8 h-8 -ml-1 rounded-lg flex items-center justify-center flex-shrink-0"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            <Menu size={20} />
+          </button>
+          <CalendarMark size={24} />
+          <span className="font-display text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+            Calendar
+          </span>
+        </div>
+
+        <div className="flex-1 min-h-0">
+          {children}
+        </div>
       </main>
     </>
   );

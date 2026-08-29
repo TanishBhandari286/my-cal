@@ -243,7 +243,7 @@ export default function EventModal({
         {!title.toLowerCase().includes("#productive") && (
           <div
             className="mx-6 mt-3 px-3 py-1.5 rounded-lg text-xs"
-            style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.15)", color: "#818cf8" }}
+            style={{ background: "rgba(129,140,248,0.06)", border: "1px solid rgba(129,140,248,0.15)", color: "#818cf8" }}
           >
             💡 Add <strong>#productive</strong> to the title to track it in your productivity score
           </div>
@@ -322,7 +322,7 @@ export default function EventModal({
                   style={{ ...inputStyle, resize: "none" }}
                   onFocus={(e) => {
                     (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                    (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                    (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(129,140,248,0.12)";
                   }}
                   onBlur={(e) => {
                     (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -341,7 +341,7 @@ export default function EventModal({
                     style={inputStyle}
                     onFocus={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(129,140,248,0.12)";
                     }}
                     onBlur={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -357,7 +357,7 @@ export default function EventModal({
                     style={inputStyle}
                     onFocus={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(129,140,248,0.12)";
                     }}
                     onBlur={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -379,7 +379,7 @@ export default function EventModal({
                     style={{ ...inputStyle, paddingLeft: "36px" }}
                     onFocus={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(129,140,248,0.12)";
                     }}
                     onBlur={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -401,7 +401,7 @@ export default function EventModal({
                     style={{ ...inputStyle, paddingLeft: "36px" }}
                     onFocus={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(129,140,248,0.12)";
                     }}
                     onBlur={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -477,7 +477,7 @@ export default function EventModal({
                   style={{ ...inputStyle, paddingLeft: "38px" }}
                   onFocus={(e) => {
                     (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                    (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                    (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(129,140,248,0.12)";
                   }}
                   onBlur={(e) => {
                     (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -505,7 +505,7 @@ export default function EventModal({
                         onClick={() => toggleContact(c.id)}
                         className="w-full text-left flex items-center gap-3 px-4 py-3 transition-colors"
                         style={{
-                          background: isSelected ? "rgba(99,102,241,0.08)" : "transparent",
+                          background: isSelected ? "rgba(129,140,248,0.08)" : "transparent",
                           borderBottom: i < arr.length - 1 ? "1px solid var(--border-subtle)" : "none",
                         }}
                         onMouseEnter={(e) => {

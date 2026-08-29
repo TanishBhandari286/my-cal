@@ -6,7 +6,7 @@ import { defineChart, barY } from "@tanstack/charts";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
 
-const COLORS = ["#6366f1", "#a78bfa", "#22d3ee", "#34d399", "#fb923c", "#f472b6"];
+const COLORS = ["#818cf8", "#a78bfa", "#22d3ee", "#34d399", "#fb923c", "#f472b6"];
 
 export default function EventsByMonthChart({ data }: { data: Record<string, number> }) {
   const chartData = useMemo(() => Object.entries(data).map(([month, count], i) => ({

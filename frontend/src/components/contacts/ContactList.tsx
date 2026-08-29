@@ -79,8 +79,8 @@ export default function ContactList() {
   };
 
   return (
-    <div className="flex h-screen flex-col" style={{ background: "var(--bg-base)" }}>
-      <TopBar>
+    <div className="flex h-full flex-col" style={{ background: "var(--bg-base)" }}>
+      <TopBar minimal>
         <button
           onClick={handleAdd}
           className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all hover:-translate-y-px"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -25,10 +25,11 @@ const navItems = [
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const { open, toggle } = useSidebar();
+  const { open, toggle, close } = useSidebar();
   const [email, setEmail] = useState<string | null>(null);
   const [picture, setPicture] = useState<string | null>(null);
   const [firstName, setFirstName] = useState<string | null>(null);
+  const isFirstRender = useRef(true);
 
   useEffect(() => {
     getMe().then((me) => {
@@ -37,6 +38,16 @@ export default function Sidebar() {
       setFirstName(me?.name?.split(" ")[0] ?? null);
     });
   }, []);
+
+  // On mobile the drawer covers the whole page, so close it once navigation
+  // actually lands on the new route — desktop's `open` instead means "rail
+  // expanded", a preference that should persist across pages, so this only
+  // fires under the drawer breakpoint.
+  useEffect(() => {
+    if (isFirstRender.current) { isFirstRender.current = false; return; }
+    if (typeof window !== "undefined" && window.innerWidth < 1024) close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
 
   const initials = email ? email.slice(0, 2).toUpperCase() : "··";
 
@@ -52,7 +63,7 @@ export default function Sidebar() {
       )}
 
       <aside
-        className="fixed left-0 top-0 h-screen z-40 flex flex-col overflow-hidden"
+        className={`app-sidebar fixed left-0 top-0 h-screen z-40 flex flex-col overflow-hidden ${open ? "is-open" : ""}`}
         style={{
           width: open ? "var(--sidebar-expanded)" : "var(--sidebar-collapsed)",
           background: "var(--bg-surface)",

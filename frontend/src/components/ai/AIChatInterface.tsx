@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Sparkles, CheckCircle, Trash2, PenLine, User, Zap, Calendar, Clock, ArrowUp, MessageSquarePlus, AlertTriangle, XCircle } from "lucide-react";
 import { queryAI, confirmAiAction, getChatHistory, clearChatHistory, getContacts, type AIAction } from "../../lib/api";
 import { cn, avatarColor } from "../../lib/utils";
@@ -22,6 +22,49 @@ function getActiveMention(text: string, cursor: number): { start: number; query:
   return { start: atIndex, query };
 }
 
+/* ─── Tagged-mention highlighting ────────────────────────────────────────
+ * WhatsApp-style: once "@Full Name" matches a real contact, it's recolored
+ * inline. A plain <textarea> can't style substrings, so we render a
+ * scroll-synced overlay behind a transparent-text textarea (visible caret
+ * only) and let the overlay show the colorized copy. */
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function useMentionRegex(contacts: Contact[]): RegExp | null {
+  return useMemo(() => {
+    const names = Array.from(new Set(contacts.map((c) => c.name).filter(Boolean)))
+      .sort((a, b) => b.length - a.length)
+      .map(escapeRegExp);
+    if (names.length === 0) return null;
+    return new RegExp(`(?<=^|\\s)@(?:${names.join("|")})(?=\\s|$)`, "g");
+  }, [contacts]);
+}
+
+function renderHighlightedInput(text: string, regex: RegExp | null): React.ReactNode {
+  if (!text) return null;
+  if (!regex) return text;
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let key = 0;
+  regex.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(text))) {
+    if (m.index > lastIndex) nodes.push(text.slice(lastIndex, m.index));
+    nodes.push(
+      <span key={key++} className="font-semibold" style={{ color: "#818cf8" }}>
+        {m[0]}
+      </span>
+    );
+    lastIndex = m.index + m[0].length;
+  }
+  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+  // pre-wrap collapses a trailing newline's empty final line — pad it so the
+  // overlay's height keeps matching the textarea's.
+  if (text.endsWith("\n")) nodes.push("​");
+  return nodes;
+}
+
 /* ─── Suggestion chips ───────────────────────────────────────────────── */
 const SUGGESTIONS = [
   { icon: Calendar, text: "What's on my calendar today?" },
@@ -36,7 +79,7 @@ const SUGGESTIONS = [
 function ActionBadge({ action }: { action: AIAction }) {
   const cfg = {
     created:   { icon: CheckCircle,    label: "Created",   bg: "rgba(52,211,153,0.1)",  border: "rgba(52,211,153,0.3)",  color: "#34d399" },
-    updated:   { icon: PenLine,        label: "Updated",   bg: "rgba(99,102,241,0.1)",  border: "rgba(99,102,241,0.3)",  color: "#818cf8" },
+    updated:   { icon: PenLine,        label: "Updated",   bg: "rgba(129,140,248,0.1)",  border: "rgba(129,140,248,0.3)",  color: "#818cf8" },
     deleted:   { icon: Trash2,         label: "Deleted",   bg: "rgba(248,113,113,0.1)", border: "rgba(248,113,113,0.3)", color: "#f87171" },
     cancelled: { icon: XCircle,        label: "Cancelled", bg: "rgba(255,255,255,0.05)", border: "rgba(255,255,255,0.12)", color: "#9ca3af" },
     failed:    { icon: AlertTriangle,  label: "Failed",    bg: "rgba(248,113,113,0.08)", border: "rgba(248,113,113,0.25)", color: "#f87171" },
@@ -69,7 +112,7 @@ function ConfirmActionCard({
   return (
     <div
       className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs animate-fade-in"
-      style={{ background: destructive ? "rgba(248,113,113,0.08)" : "rgba(99,102,241,0.08)", border: `1px solid ${destructive ? "rgba(248,113,113,0.3)" : "rgba(99,102,241,0.3)"}` }}
+      style={{ background: destructive ? "rgba(248,113,113,0.08)" : "rgba(129,140,248,0.08)", border: `1px solid ${destructive ? "rgba(248,113,113,0.3)" : "rgba(129,140,248,0.3)"}` }}
     >
       <AlertTriangle size={13} style={{ color: accent, flexShrink: 0 }} />
       <span className="text-neutral-200">{action.message}</span>
@@ -162,7 +205,9 @@ export default function AIChatInterface({ onCalendarChange }: Props) {
   const [mentionIndex, setMentionIndex] = useState(0);
   const bottomRef  = useRef<HTMLDivElement>(null);
   const inputRef   = useRef<HTMLTextAreaElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const mentionRegex = useMentionRegex(contacts);
 
   const mentionResults = mention
     ? contacts.filter(c => c.name.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 6)
@@ -316,37 +361,37 @@ export default function AIChatInterface({ onCalendarChange }: Props) {
   return (
     <div
       ref={containerRef}
-      className="flex flex-col h-screen relative overflow-hidden bg-black"
+      className="flex flex-col h-full relative overflow-hidden bg-black"
     >
       {/* ── Header bar ── */}
-      <div className="relative z-10 flex items-center justify-between px-6 py-4 flex-shrink-0 border-b border-neutral-900">
-        <div className="flex items-center gap-3">
+      <div className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 flex-shrink-0 border-b border-neutral-900">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 bg-neutral-900 border border-neutral-800">
             <Sparkles size={16} className="text-white" />
           </div>
-          <div>
-            <h1 className="font-bold text-base text-white leading-tight">
+          <div className="min-w-0">
+            <h1 className="font-bold text-base text-white leading-tight truncate">
               AI Assistant
             </h1>
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-neutral-500 hidden sm:block">
               Reads &amp; manages your calendar
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           {messages.length > 0 && (
             <button
               onClick={newChat}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700 transition-colors"
             >
               <MessageSquarePlus size={13} />
-              New chat
+              <span className="hidden sm:inline">New chat</span>
             </button>
           )}
 
           {/* Status pill */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-neutral-900 border border-neutral-800 text-neutral-400">
+          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-neutral-900 border border-neutral-800 text-neutral-400">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             Connected
           </div>
@@ -477,21 +522,37 @@ export default function AIChatInterface({ onCalendarChange }: Props) {
                 onSelect={insertMention}
               />
             )}
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={handleInputChange}
-              onKeyDown={handleKey}
-              placeholder="Ask anything, or type @ to mention a contact…"
-              rows={1}
-              className="flex-1 bg-transparent resize-none focus:outline-none text-white text-sm placeholder:text-neutral-500 py-2"
-              style={{ maxHeight: "140px" }}
-              onInput={(e) => {
-                const el = e.currentTarget;
-                el.style.height = "auto";
-                el.style.height = Math.min(el.scrollHeight, 140) + "px";
-              }}
-            />
+            <div className="relative flex-1 min-w-0">
+              {/* Colorized copy, rendered behind the (text-transparent) textarea */}
+              <div
+                ref={overlayRef}
+                aria-hidden
+                className="absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-sm py-2 pointer-events-none text-white"
+              >
+                {renderHighlightedInput(input, mentionRegex)}
+                {/* keeps trailing-space/empty lines from collapsing the box */}
+                {input.endsWith("\n") || input === "" ? " " : ""}
+              </div>
+              <textarea
+                ref={inputRef}
+                value={input}
+                onChange={handleInputChange}
+                onKeyDown={handleKey}
+                onScroll={(e) => {
+                  if (overlayRef.current) overlayRef.current.scrollTop = e.currentTarget.scrollTop;
+                }}
+                placeholder="Ask anything, or type @ to mention a contact…"
+                rows={1}
+                className="relative w-full bg-transparent resize-none focus:outline-none text-transparent caret-white text-sm placeholder:text-neutral-500 py-2"
+                style={{ maxHeight: "140px" }}
+                onInput={(e) => {
+                  const el = e.currentTarget;
+                  el.style.height = "auto";
+                  el.style.height = Math.min(el.scrollHeight, 140) + "px";
+                  if (overlayRef.current) overlayRef.current.scrollTop = el.scrollTop;
+                }}
+              />
+            </div>
 
             {/* Send button */}
             <button

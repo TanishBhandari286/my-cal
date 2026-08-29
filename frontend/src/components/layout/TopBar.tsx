@@ -12,9 +12,13 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 interface Props {
   children?: React.ReactNode;
   onSelectEvent?: (event: Event) => void;
+  /** Skip the calendar-event search box and .ics export button — for pages
+   * (like Contacts) that just want the shared header chrome around their
+   * own actions, not calendar-specific tools that don't apply there. */
+  minimal?: boolean;
 }
 
-export default function TopBar({ children, onSelectEvent }: Props) {
+export default function TopBar({ children, onSelectEvent, minimal = false }: Props) {
   const { toast } = useToast();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Event[]>([]);
@@ -72,19 +76,20 @@ export default function TopBar({ children, onSelectEvent }: Props) {
 
   return (
     <div
-      className="h-16 flex items-center justify-between px-5 flex-shrink-0"
+      className="flex flex-col gap-2 px-4 py-3 md:h-16 md:flex-row md:items-center md:justify-between md:gap-0 md:px-5 md:py-0 flex-shrink-0"
       style={{
         background: "var(--bg-surface)",
         borderBottom: "1px solid var(--border-subtle)",
       }}
     >
       {/* Left slot — nav controls from CalendarView */}
-      <div className="flex items-center gap-3 min-w-0 flex-1">
+      <div className="flex items-center gap-3 min-w-0 flex-wrap md:flex-1 md:flex-nowrap">
         {children}
       </div>
 
       {/* Center — event search */}
-      <div ref={searchBoxRef} className="relative flex-shrink-0 mx-3" style={{ width: "260px" }}>
+      {!minimal && (
+      <div ref={searchBoxRef} className="relative flex-shrink-0 w-full md:w-[260px] md:mx-3">
         <Search
           size={14}
           className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -148,8 +153,10 @@ export default function TopBar({ children, onSelectEvent }: Props) {
           </div>
         )}
       </div>
+      )}
 
       {/* Right — Export */}
+      {!minimal && (
       <div className="flex items-center gap-2 flex-shrink-0">
         <button
           onClick={handleExport}
@@ -171,6 +178,7 @@ export default function TopBar({ children, onSelectEvent }: Props) {
           Export
         </button>
       </div>
+      )}
     </div>
   );
 }
