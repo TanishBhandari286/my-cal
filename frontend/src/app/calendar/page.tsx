@@ -1,5 +1,5 @@
-import CalendarView from "../../components/calendar/CalendarView";
+import WeekCalendar from "../../components/cal/WeekCalendar";
 
 export default function CalendarPage() {
-  return <CalendarView />;
+  return <WeekCalendar />;
 }

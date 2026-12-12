@@ -63,3 +63,6 @@ logs/
 .turbo/
 coverage/
 .commandcode/
+
+# Apple wallpaper used by the login intro (not redistributable): add your own as frontend/public/wallpaper.jpg
+frontend/public/wallpaper.jpg

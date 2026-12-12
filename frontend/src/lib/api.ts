@@ -6,6 +6,14 @@ import type {
   Event,
   EventCreateData,
   EventUpdateData,
+  JournalEntry,
+  JournalKind,
+  Objective,
+  Subtask,
+  Task,
+  TaskDetail,
+  TaskCreateData,
+  TaskUpdateData,
 } from "../types";
 
 const client = axios.create({
@@ -125,8 +133,8 @@ export async function parseNaturalEvent(text: string): Promise<ParsedEventResult
   return data;
 }
 
-export async function sendDigestNow(): Promise<{ status: string; events_count: number }> {
-  const { data } = await client.post<{ status: string; events_count: number }>("/api/digest/send-now");
+export async function sendDigestNow(): Promise<{ status: string; events_count: number; tasks_count: number }> {
+  const { data } = await client.post<{ status: string; events_count: number; tasks_count: number }>("/api/digest/send-now");
   return data;
 }
 
@@ -145,7 +153,155 @@ export interface InsightsData {
 }
 
 export async function getInsights(): Promise<InsightsData> {
-  const { data } = await client.get<InsightsData>("/api/insights/");
+  const { data } = await client.get<InsightsData>("/api/insights");
   return data;
 }
 
+
+export type TaskView = "today" | "upcoming" | "inbox" | "done" | "all";
+
+export async function getTasks(view: TaskView = "all"): Promise<Task[]> {
+  const { data } = await client.get<Task[]>("/api/tasks", { params: { view } });
+  return data;
+}
+
+export async function createTask(body: TaskCreateData): Promise<Task> {
+  const { data } = await client.post<Task>("/api/tasks", body);
+  return data;
+}
+
+export async function updateTask(id: string, body: TaskUpdateData): Promise<Task> {
+  const { data } = await client.put<Task>(`/api/tasks/${id}`, body);
+  return data;
+}
+
+export async function deleteTask(id: string): Promise<void> {
+  await client.delete(`/api/tasks/${id}`);
+}
+
+export async function getDayTasks(date: string): Promise<Task[]> {
+  const { data } = await client.get<Task[]>("/api/tasks", { params: { view: "day", on: date } });
+  return data;
+}
+
+export async function getRangeTasks(start: string, end: string): Promise<Task[]> {
+  const { data } = await client.get<Task[]>("/api/tasks", { params: { view: "range", start, end } });
+  return data;
+}
+
+export async function getObjectives(weekStart: string): Promise<Objective[]> {
+  const { data } = await client.get<Objective[]>("/api/objectives", { params: { week_start: weekStart } });
+  return data;
+}
+
+export async function createObjective(title: string, weekStart: string): Promise<Objective> {
+  const { data } = await client.post<Objective>("/api/objectives", { title, week_start: weekStart });
+  return data;
+}
+
+export async function updateObjective(id: string, body: { title?: string; completed?: boolean }): Promise<Objective> {
+  const { data } = await client.put<Objective>(`/api/objectives/${id}`, body);
+  return data;
+}
+
+export async function deleteObjective(id: string): Promise<void> {
+  await client.delete(`/api/objectives/${id}`);
+}
+
+export async function getTask(id: string): Promise<TaskDetail> {
+  const { data } = await client.get<TaskDetail>(`/api/tasks/${id}`);
+  return data;
+}
+
+export async function startTimer(id: string): Promise<Task> {
+  const { data } = await client.post<Task>(`/api/tasks/${id}/timer/start`);
+  return data;
+}
+
+export async function stopTimer(id: string): Promise<Task> {
+  const { data } = await client.post<Task>(`/api/tasks/${id}/timer/stop`);
+  return data;
+}
+
+export async function addSubtask(taskId: string, title: string): Promise<Subtask> {
+  const { data } = await client.post<Subtask>(`/api/tasks/${taskId}/subtasks`, { title });
+  return data;
+}
+
+export async function updateSubtask(id: string, body: { title?: string; completed?: boolean }): Promise<Subtask> {
+  const { data } = await client.put<Subtask>(`/api/tasks/subtasks/${id}`, body);
+  return data;
+}
+
+export async function deleteSubtask(id: string): Promise<void> {
+  await client.delete(`/api/tasks/subtasks/${id}`);
+}
+
+export async function getJournal(kind: JournalKind, periodStart: string): Promise<JournalEntry> {
+  const { data } = await client.get<JournalEntry>("/api/journal", { params: { kind, period_start: periodStart } });
+  return data;
+}
+
+export async function saveJournal(
+  kind: JournalKind,
+  periodStart: string,
+  body: { content?: string; completed?: boolean }
+): Promise<JournalEntry> {
+  const { data } = await client.put<JournalEntry>("/api/journal", { kind, period_start: periodStart, ...body });
+  return data;
+}
+
+export async function getBacklog(): Promise<Task[]> {
+  return getTasks("inbox");
+}
+
+// ── AI day planner ──────────────────────────────────────────────────────────
+
+export interface PlanItem {
+  task_id: string;
+  title: string;
+  reason: string;
+}
+
+export interface PlanEstimate extends PlanItem {
+  minutes: number;
+}
+
+export interface PlanSuggestion {
+  verdict: "fits" | "tight" | "overcommitted";
+  numbers: {
+    window_start: string;
+    window_end: string;
+    planned_minutes: number;
+    busy_minutes: number;
+    free_minutes: number;
+    missing_estimates: number;
+  };
+  summary: string;
+  order: PlanItem[];
+  defer: PlanItem[];
+  pull: PlanItem[];
+  estimates: PlanEstimate[];
+  notes: string[];
+}
+
+export async function planStatus(): Promise<{ configured: boolean }> {
+  const { data } = await client.get<{ configured: boolean }>("/api/plan/status");
+  return data;
+}
+
+export async function suggestPlan(date: string): Promise<PlanSuggestion> {
+  const { data } = await client.post<PlanSuggestion>("/api/plan/suggest", { date }, { timeout: 90000 });
+  return data;
+}
+
+export async function applyPlan(body: {
+  date: string;
+  order: string[];
+  defer: string[];
+  pull: string[];
+  estimates: { task_id: string; minutes: number }[];
+}): Promise<{ updated: number }> {
+  const { data } = await client.post<{ updated: number }>("/api/plan/apply", body);
+  return data;
+}

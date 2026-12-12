@@ -10,7 +10,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from auth import get_current_user
 from database import async_session
-from routers import ai, contacts, digest, events, insights
+from routers import ai, contacts, digest, events, insights, journal, objectives, plan, tasks
 from routers.auth_router import router as auth_router
 
 
@@ -18,22 +18,21 @@ from routers.auth_router import router as auth_router
 async def lifespan(app: FastAPI):
     scheduler = AsyncIOScheduler(timezone="Asia/Kolkata")
     scheduler.add_job(
-        _send_weekly_digest,
+        _send_daily_digest,
         "cron",
-        day_of_week="mon",
         hour=8,
         minute=0,
-        id="weekly_digest",
-        name="Weekly digest email",
+        id="daily_digest",
+        name="Daily digest email",
     )
     scheduler.start()
     yield
     scheduler.shutdown()
 
 
-async def _send_weekly_digest():
-    from services.digest_service import generate_and_send_weekly_digest
-    await generate_and_send_weekly_digest(lambda: async_session())
+async def _send_daily_digest():
+    from services.digest_service import generate_and_send_daily_digest
+    await generate_and_send_daily_digest(lambda: async_session())
 
 
 app = FastAPI(title="Personal Calendar", version="2.0.0", lifespan=lifespan)
@@ -54,6 +53,10 @@ app.include_router(auth_router)
 protected = APIRouter(dependencies=[Depends(get_current_user)])
 protected.include_router(events.router)
 protected.include_router(contacts.router)
+protected.include_router(tasks.router)
+protected.include_router(objectives.router)
+protected.include_router(journal.router)
+protected.include_router(plan.router)
 protected.include_router(ai.router)
 protected.include_router(digest.router)
 protected.include_router(insights.router)

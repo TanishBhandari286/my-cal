@@ -2,11 +2,18 @@ import os
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from html import escape
 from typing import Optional
 
+import httpx
 import pytz
 
 IST = pytz.timezone("Asia/Kolkata")
+
+RESEND_URL = "https://api.resend.com/emails"
+# Resend's shared sender. Works without a verified domain, but can only deliver
+# to the email address that owns the Resend account.
+RESEND_SANDBOX_FROM = "onboarding@resend.dev"
 
 
 def _format_datetime(dt):
@@ -15,6 +22,59 @@ def _format_datetime(dt):
         dt = pytz.utc.localize(dt)
     local = dt.astimezone(IST)
     return local.strftime("%A, %d %B %Y at %I:%M %p IST")
+
+
+def email_configured() -> bool:
+    """True if either Resend or SMTP credentials are available."""
+    return bool(os.getenv("RESEND_API_KEY") or (os.getenv("SMTP_USER") and os.getenv("SMTP_PASSWORD")))
+
+
+def send_email(to_email: str, subject: str, html_body: str) -> bool:
+    """Send an HTML email via Resend (if RESEND_API_KEY is set), else via SMTP.
+
+    Blocking; call from a worker thread or BackgroundTasks. Returns True on success.
+    """
+    api_key = os.getenv("RESEND_API_KEY", "")
+    if api_key:
+        sender = os.getenv("EMAIL_FROM") or RESEND_SANDBOX_FROM
+        try:
+            resp = httpx.post(
+                RESEND_URL,
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={"from": sender, "to": [to_email], "subject": subject, "html": html_body},
+                timeout=15,
+            )
+            if resp.status_code >= 400:
+                print(f"[EMAIL] Resend rejected send to {to_email}: {resp.status_code} {resp.text}")
+                return False
+            print(f"[EMAIL] Sent '{subject}' to {to_email} via Resend")
+            return True
+        except Exception as e:
+            print(f"[EMAIL] Resend request failed for {to_email}: {e}")
+            return False
+
+    smtp_user = os.getenv("SMTP_USER", "")
+    smtp_password = os.getenv("SMTP_PASSWORD", "")
+    if not (smtp_user and smtp_password):
+        print("[EMAIL] No email provider configured (set RESEND_API_KEY or SMTP_*); skipping send.")
+        return False
+
+    email_from = os.getenv("EMAIL_FROM") or smtp_user
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = email_from
+    msg["To"] = to_email
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+    try:
+        with smtplib.SMTP(os.getenv("SMTP_HOST") or "smtp.gmail.com", int(os.getenv("SMTP_PORT") or "587")) as server:
+            server.starttls()
+            server.login(smtp_user, smtp_password)
+            server.sendmail(email_from, to_email, msg.as_string())
+        print(f"[EMAIL] Sent '{subject}' to {to_email} via SMTP")
+        return True
+    except Exception as e:
+        print(f"[EMAIL] SMTP send to {to_email} failed: {e}")
+        return False
 
 
 def send_event_email(
@@ -26,57 +86,33 @@ def send_event_email(
     description: Optional[str] = None,
     meet_link: Optional[str] = None,
 ):
-    """Send an event invitation email to a contact.
+    """Send an event invitation email to a contact."""
+    from services import email_templates as T
 
-    Args:
-        to_email: Recipient email address.
-        to_name: Recipient name.
-        title: Event title.
-        start_time: Event start (timezone-aware datetime).
-        end_time: Event end (timezone-aware datetime).
-        description: Optional event description.
-        meet_link: Optional Google Meet / video link.
-    """
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-    smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    smtp_user = os.getenv("SMTP_USER", "")
-    smtp_password = os.getenv("SMTP_PASSWORD", "")
-    email_from = os.getenv("EMAIL_FROM", smtp_user)
+    start_text, end_text = _format_datetime(start_time), _format_datetime(end_time)
+    # same day: "Monday, 14 December 2026 at 11:00 AM IST to 12:00 PM IST", not the date twice
+    same_day = start_text.split(" at ")[0] == end_text.split(" at ")[0] and " at " in end_text
+    when_text = f"{start_text} to {end_text.split(' at ', 1)[1]}" if same_day else f"{start_text} to {end_text}"
 
-    if not all([smtp_user, smtp_password]):
-        print("[EMAIL] SMTP credentials not configured; skipping send.")
-        return
-
-    meet_html = ""
-    if meet_link:
-        meet_html = f'<p><strong>Meeting Link:</strong> <a href="{meet_link}">{meet_link}</a></p>'
-
-    desc_html = ""
+    rows = T.row(
+        f'<td style="padding:16px 18px;border-left:3px solid #4a9eff"><div style="font-size:12px;font-weight:600;color:{T.MUTED}">When</div>'
+        f'<div style="font-size:15px;font-weight:600;color:{T.TEXT};padding-top:4px">{escape(when_text)}</div></td>'
+    )
     if description:
-        desc_html = f"<p><strong>Description:</strong> {description}</p>"
+        rows += T.row(
+            f'<td style="padding:16px 18px"><div style="font-size:12px;font-weight:600;color:{T.MUTED}">Details</div>'
+            f'<div style="font-size:14px;line-height:21px;color:{T.TEXT};padding-top:4px">{escape(description)}</div></td>'
+        )
+    body = T.section("Event", rows)
+    if meet_link:
+        body += f'<tr><td style="padding:24px 28px 0">{T.button("Join the meeting", meet_link)}</td></tr>'
 
-    html_body = f"""\
-<html>
-<body>
-<h2>{title}</h2>
-<p><strong>Date & Time:</strong> {_format_datetime(start_time)} - {_format_datetime(end_time)}</p>
-{desc_html}
-{meet_html}
-<p style="margin-top:24px;color:#6b7280;font-size:0.9em;">You've been invited by Tanish</p>
-</body>
-</html>"""
+    html_body = T.shell(
+        preheader=f"{title}: {_format_datetime(start_time)}",
+        title=title,
+        subtitle="You're invited",
+        body=body,
+        footer="You've been invited by Tanish.",
+    )
 
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = f"Event Invitation: {title}"
-    msg["From"] = email_from
-    msg["To"] = to_email
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
-
-    try:
-        with smtplib.SMTP(smtp_host, smtp_port) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_password)
-            server.sendmail(email_from, to_email, msg.as_string())
-        print(f"[EMAIL] Sent invitation '{title}' to {to_email}")
-    except Exception as e:
-        print(f"[EMAIL] Failed to send to {to_email}: {e}")
+    send_email(to_email, f"Event Invitation: {title}", html_body)

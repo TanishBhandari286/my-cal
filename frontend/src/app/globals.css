@@ -4,52 +4,47 @@
 
 @import "react-big-calendar/lib/css/react-big-calendar.css";
 
-/* ── Google Fonts ── */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
-
 :root {
-  /* ── True Black / White palette ── */
-  --bg-base:       #000000;
-  --bg-surface:    #0a0a0a;
-  --bg-elevated:   #141414;
-  --bg-panel:      #1a1a1a;
-  --bg-glass:      rgba(20, 20, 20, 0.8);
+  /* ── Neutral dark palette (planner style) ── */
+  --bg-sidebar:    #08090a;
+  --bg-base:       #131314;
+  --bg-surface:    #161617;
+  --bg-elevated:   #212123;
+  --bg-panel:      #2a2a2d;
+  --bg-glass:      #161617;
 
   /* Borders */
-  --border:        #2a2a2a;
-  --border-subtle: #1a1a1a;
-  --border-bright: #404040;
+  --border:        #2c2c2f;
+  --border-subtle: #1f1f21;
+  --border-bright: #3f3f43;
 
-  /* Accents — vibrant, pop against black */
-  --accent-primary:   #6366f1;
-  --accent-secondary: #a78bfa;
-  --accent-blue:      #60a5fa;
-  --accent-purple:    #a78bfa;
-  --accent-cyan:      #22d3ee;
-  --accent-green:     #34d399;
-  --accent-red:       #f87171;
-  --accent-orange:    #fb923c;
-  --accent-pink:      #f472b6;
-  --accent-yellow:    #fbbf24;
+  /* Accents */
+  --accent-primary:   #4a9eff;
+  --accent-secondary: #9a7cf5;
+  --accent-blue:      #4a9eff;
+  --accent-purple:    #9a7cf5;
+  --accent-cyan:      #4fb3d9;
+  --accent-green:     #4cc38a;
+  --accent-red:       #ef5f6b;
+  --accent-orange:    #f2a93b;
+  --accent-pink:      #e879a6;
+  --accent-yellow:    #f2c14b;
 
-  /* Gradients */
-  --gradient-primary: linear-gradient(135deg, #6366f1 0%, #a78bfa 100%);
-  --gradient-glow:    linear-gradient(135deg, rgba(99,102,241,0.15) 0%, rgba(167,139,250,0.15) 100%);
-  --gradient-bg:      linear-gradient(180deg, #000000 0%, #0a0a0a 100%);
+  --gradient-primary: linear-gradient(135deg, #4a9eff 0%, #4a9eff 100%);
+  --gradient-glow:    none;
+  --gradient-bg:      none;
 
-  /* Text — white on black */
-  --text-primary:   #ffffff;
-  --text-secondary: #e5e5e5;
-  --text-muted:     #888888;
-  --text-dim:       #555555;
-  --text-yellow:    #fbbf24;
+  /* Text */
+  --text-primary:   #e6e6e6;
+  --text-secondary: #c4c4c8;
+  --text-muted:     #8b8b91;
+  --text-dim:       #5d5d63;
+  --text-yellow:    #f2c14b;
 
-  /* Modal shadows */
-  --modal: 0 25px 60px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.06);
+  --modal: 0 20px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.05);
 
-  /* Sidebar widths */
   --sidebar-collapsed: 64px;
-  --sidebar-expanded:  240px;
+  --sidebar-expanded:  208px;
 }
 
 * { box-sizing: border-box; }
@@ -57,28 +52,24 @@
 html, body {
   margin: 0;
   padding: 0;
-  background-color: var(--bg-base);
+  background-color: var(--bg-sidebar);
   color: var(--text-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 15px;
+  font-family: 'Nunito Sans', Avenir, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
+h1, h2, h3, h4 { font-family: 'Nunito Sans', Avenir, sans-serif; letter-spacing: -0.01em; }
 
 /* ── Glassmorphism ── */
 .glass {
   background: var(--bg-glass);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border);
 }
 
 .glass-dark {
-  background: rgba(0,0,0,0.7);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
 }
 
@@ -98,9 +89,9 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 }
 
 /* ── Glow effects ── */
-.glow-primary { box-shadow: 0 0 24px rgba(99,102,241,0.4); }
+.glow-primary { box-shadow: none; }
 .glow-hover:hover {
-  box-shadow: 0 0 28px rgba(99,102,241,0.5);
+  box-shadow: none;
   transition: box-shadow 0.2s ease;
 }
 
@@ -111,7 +102,7 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 .rbc-calendar {
   background: var(--bg-base);
   color: var(--text-secondary);
-  font-family: 'Inter', sans-serif;
+  font-family: 'Nunito Sans', Avenir, sans-serif;
   font-size: 14px;
 }
 
@@ -121,7 +112,7 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 .rbc-month-view {
   background: var(--bg-base);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 8px;
   overflow: hidden;
 }
 
@@ -144,6 +135,28 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
   background: rgba(255, 255, 255, 0.02) !important;
 }
 
+/* Kill react-big-calendar's default light borders everywhere */
+.rbc-month-row + .rbc-month-row,
+.rbc-time-view,
+.rbc-time-header,
+.rbc-time-header-content,
+.rbc-time-content,
+.rbc-time-content > * + * > *,
+.rbc-timeslot-group,
+.rbc-day-slot .rbc-time-slot,
+.rbc-time-header.rbc-overflowing,
+.rbc-agenda-view table.rbc-agenda-table,
+.rbc-agenda-view table.rbc-agenda-table tbody > tr > td + td,
+.rbc-agenda-view table.rbc-agenda-table thead > tr > th {
+  border-color: var(--border-subtle) !important;
+}
+.rbc-month-row + .rbc-month-row { border-top: 1px solid var(--border-subtle) !important; }
+.rbc-time-view { background: var(--bg-base); border-radius: 8px; }
+.rbc-time-header-content { border-left: 1px solid var(--border-subtle) !important; }
+.rbc-time-gutter .rbc-timeslot-group { color: var(--text-dim); }
+.rbc-current-time-indicator { background-color: var(--accent-red); height: 2px; }
+.rbc-today { background: rgba(74,158,255,0.05) !important; }
+
 /* Day-of-week header row */
 .rbc-header {
   background: var(--bg-surface);
@@ -161,7 +174,7 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 .rbc-off-range-bg { background: rgba(0,0,0,0.3); }
 
 /* Today highlight */
-.rbc-today { background: rgba(99,102,241,0.06) !important; }
+.rbc-today { background: rgba(74,158,255,0.06) !important; }
 
 /* Date numbers */
 .rbc-date-cell {
@@ -186,19 +199,18 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
   justify-content: center;
   width: 28px;
   height: 28px;
-  background: #6366f1;
+  background: #4a9eff;
   color: #fff;
   border-radius: 50%;
   font-weight: 700;
   font-size: 13px;
-  box-shadow: 0 0 16px rgba(99,102,241,0.5);
 }
 
 /* ── Events on month grid ── */
 .rbc-event {
-  background: #6366f1 !important;
+  background: #4a9eff !important;
   border: none !important;
-  border-radius: 5px !important;
+  border-radius: 3px !important;
   color: #fff !important;
   font-size: 12px;
   font-weight: 600;
@@ -209,7 +221,6 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 
 .rbc-event:hover {
   filter: brightness(1.2);
-  transform: translateY(-1px);
 }
 
 .rbc-event.rbc-selected {
@@ -258,8 +269,8 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
   50%       { transform: translateY(-10px); }
 }
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 20px rgba(99,102,241,0.4); }
-  50%       { box-shadow: 0 0 50px rgba(99,102,241,0.7); }
+  0%, 100% { box-shadow: 0 0 20px rgba(74,158,255,0.4); }
+  50%       { box-shadow: 0 0 50px rgba(74,158,255,0.7); }
 }
 @keyframes shimmer {
   0%   { background-position: -200% 0; }
@@ -305,7 +316,7 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 
 /* AI gradient text animation */
 .animate-ai-gradient {
-  background: linear-gradient(135deg, #6366f1, #a78bfa, #22d3ee, #6366f1);
+  background: linear-gradient(135deg, #4a9eff, #9a7cf5, #4fb3d9, #4a9eff);
   background-size: 300% 300%;
   animation: ai-gradient-shift 4s ease infinite;
   -webkit-background-clip: text;
@@ -331,14 +342,14 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 .input-glass {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 6px;
   color: var(--text-primary);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 .input-glass:focus {
   outline: none;
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px rgba(99,102,241,0.12);
+  box-shadow: 0 0 0 3px rgba(74,158,255,0.15);
 }
 .input-glass::placeholder { color: var(--text-dim); }
 
@@ -347,15 +358,14 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
   background: var(--gradient-primary);
   color: white;
   border: none;
-  border-radius: 10px;
+  border-radius: 6px;
   font-weight: 600;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Nunito Sans', Avenir, sans-serif;
   transition: filter 0.2s, transform 0.1s, box-shadow 0.2s;
 }
 .btn-primary:hover:not(:disabled) {
   filter: brightness(1.12);
-  transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(99,102,241,0.45);
+  
 }
 .btn-primary:active:not(:disabled) { transform: translateY(0); }
 .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -418,7 +428,35 @@ h1, h2, h3, h4 { font-family: 'Outfit', 'Inter', sans-serif; }
 
 /* ── AI chat — shimmer border on focus ── */
 .ai-input-wrap:focus-within {
-  border-color: rgba(99,102,241,0.5) !important;
-  box-shadow: 0 0 0 3px rgba(99,102,241,0.07), 0 0 30px rgba(99,102,241,0.12) !important;
+  border-color: rgba(74,158,255,0.5) !important;
+  box-shadow: 0 0 0 3px rgba(74,158,255,0.08) !important;
 }
 
+
+/* ── Login intro ───────────────────────────────────────────────────────── */
+@keyframes dock-bounce {
+  0%, 100% { transform: translateY(0); }
+  22% { transform: translateY(-62%); }
+  44% { transform: translateY(0); }
+  62% { transform: translateY(-30%); }
+  80% { transform: translateY(0); }
+}
+@keyframes dock-ripple {
+  from { transform: scale(0.8); opacity: 0.9; }
+  to { transform: scale(1.9); opacity: 0; }
+}
+@keyframes screen-on {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes login-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.anim-dock-bounce { animation: dock-bounce 0.9s cubic-bezier(0.3, 0, 0.3, 1) both; }
+.anim-dock-ripple { animation: dock-ripple 0.7s ease-out both; }
+.anim-screen-on { animation: screen-on 0.6s ease-out both; }
+.anim-login-in { animation: login-in 0.5s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-dock-bounce, .anim-dock-ripple, .anim-screen-on, .anim-login-in { animation: none; }
+}

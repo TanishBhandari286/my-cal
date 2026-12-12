@@ -4,7 +4,10 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { format, addHours, parseISO } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
+import { Bricolage_Grotesque } from "next/font/google";
 import "./globals.css";
+
+const bricolage = Bricolage_Grotesque({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-bricolage", display: "swap" });
 import Sidebar from "../components/layout/Sidebar";
 import { SidebarProvider, useSidebar } from "../components/layout/SidebarContext";
 import { Toaster } from "../components/Toaster";
@@ -85,8 +88,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const { open } = useSidebar();
   const isLoginPage = pathname === "/login" || pathname === "/";
   const isAuthPage = isLoginPage;
+  // Focus is a full-bleed page; its own » button opens the sidebar as an overlay.
+  const isFocus = pathname.startsWith("/focus");
 
-  if (isAuthPage) {
+  if (isAuthPage || isFocus) {
     return <>{children}</>;
   }
 
@@ -97,10 +102,21 @@ function AppShell({ children }: { children: React.ReactNode }) {
         style={{
           marginLeft: open ? "var(--sidebar-expanded)" : "var(--sidebar-collapsed)",
           transition: "margin-left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-          minHeight: "100vh",
+          height: "100vh",
+          padding: "8px 8px 8px 0",
         }}
       >
-        {children}
+        {/* Floating, rounded app frame over the sidebar background (like Sunsama) */}
+        <div
+          className="h-full overflow-hidden"
+          style={{
+            background: "var(--bg-base)",
+            borderRadius: 8,
+            boxShadow: "0 3px 5px rgba(0,0,0,0.99), 0 0 0 1px rgba(255,255,255,0.03)",
+          }}
+        >
+          {children}
+        </div>
       </main>
     </>
   );
@@ -110,11 +126,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <head>
-        <title>{"Tanish's Calendar"}</title>
+        <title>{"Tanish's Planner"}</title>
         <meta name="description" content="Personal calendar with AI assistant" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </head>
-      <body>
+      <body className={bricolage.variable}>
         <SidebarProvider>
           <AppShell>{children}</AppShell>
           <Toaster />

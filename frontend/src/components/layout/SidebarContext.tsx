@@ -8,12 +8,12 @@ interface SidebarContextValue {
 }
 
 const SidebarContext = createContext<SidebarContextValue>({
-  open: false,
+  open: true,
   toggle: () => {},
 });
 
 export function SidebarProvider({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const toggle = () => setOpen((prev) => !prev);
   return (
     <SidebarContext.Provider value={{ open, toggle }}>

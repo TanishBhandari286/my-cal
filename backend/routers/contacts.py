@@ -12,7 +12,7 @@ from schemas import ContactCreate, ContactResponse, ContactUpdate, EventResponse
 router = APIRouter(prefix="/api/contacts", tags=["contacts"])
 
 
-@router.post("/", response_model=ContactResponse, status_code=201)
+@router.post("", response_model=ContactResponse, status_code=201)
 async def create_contact(body: ContactCreate, db: AsyncSession = Depends(get_db)):
     existing = await db.execute(select(Contact).where(Contact.email == body.email))
     if existing.scalar_one_or_none():
@@ -25,7 +25,7 @@ async def create_contact(body: ContactCreate, db: AsyncSession = Depends(get_db)
     return contact
 
 
-@router.get("/", response_model=list[ContactResponse])
+@router.get("", response_model=list[ContactResponse])
 async def list_contacts(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Contact).order_by(Contact.name))
     return result.scalars().all()

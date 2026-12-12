@@ -1,0 +1,90 @@
+# VPS deploy (~/docker/my-cal). Nothing is published on the host: the Cloudflare tunnel is the only way in.
+#
+#   cal.kubeman.in -> frontend:3006   (single public hostname; Next.js proxies /api/* to backend:8000)
+#
+# The hostname is configured in the tunnel's remote config (Cloudflare Zero Trust dashboard), not here.
+# Deploy: docker compose -f docker-compose.vps.yml up -d --build
+#         docker compose -f docker-compose.vps.yml exec backend alembic upgrade head
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - calendar_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      DIGEST_EMAIL: ${DIGEST_EMAIL:-}
+      PASETO_SECRET_KEY: ${PASETO_SECRET_KEY}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN}
+      SECURE_COOKIES: ${SECURE_COOKIES}
+      FRONTEND_URL: ${FRONTEND_URL}
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+    networks:
+      - default
+      - llm   # shared network where the Bifrost gateway lives
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        NEXT_PUBLIC_API_URL: ""
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      HOSTNAME: 0.0.0.0   # Next standalone otherwise binds only to the container hostname
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3006/login',r=>{process.exit(r.statusCode===200?0:1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.9.1
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    depends_on:
+      - frontend
+
+networks:
+  llm:
+    external: true
+
+volumes:
+  calendar_pgdata:

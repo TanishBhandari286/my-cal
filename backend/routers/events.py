@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID
 from dateutil.rrule import rrulestr
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,8 +26,12 @@ from services.nlp_service import parse_event_text
 router = APIRouter(prefix="/api/events", tags=["events"])
 
 
-async def _notify_contacts(event: Event):
-    """Send invitation emails to all contacts associated with an event."""
+def _notify_contacts(event: Event):
+    """Send invitation emails to all contacts associated with an event.
+
+    Sync on purpose: SMTP is blocking, so this is queued with BackgroundTasks,
+    which runs it in a worker thread after the response is sent.
+    """
     for contact in event.contacts:
         send_event_email(
             to_email=contact.email,
@@ -40,8 +44,8 @@ async def _notify_contacts(event: Event):
         )
 
 
-@router.post("/", response_model=EventResponse, status_code=201)
-async def create_event(body: EventCreate, db: AsyncSession = Depends(get_db)):
+@router.post("", response_model=EventResponse, status_code=201)
+async def create_event(body: EventCreate, background_tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     contacts = []
     if body.contact_ids:
         result = await db.execute(select(Contact).where(Contact.id.in_(body.contact_ids)))
@@ -66,12 +70,12 @@ async def create_event(body: EventCreate, db: AsyncSession = Depends(get_db)):
     await db.refresh(event)
 
     if contacts:
-        _notify_contacts(event)
+        background_tasks.add_task(_notify_contacts, event)
 
     return event
 
 
-@router.get("/", response_model=list[EventResponse])
+@router.get("", response_model=list[EventResponse])
 async def list_events(
     start_date: datetime | None = None,
     end_date: datetime | None = None,
@@ -105,7 +109,7 @@ async def get_event(event_id: UUID, db: AsyncSession = Depends(get_db)):
 
 
 @router.put("/{event_id}", response_model=EventResponse)
-async def update_event(event_id: UUID, body: EventUpdate, db: AsyncSession = Depends(get_db)):
+async def update_event(event_id: UUID, body: EventUpdate, background_tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Event).options(selectinload(Event.contacts)).where(Event.id == event_id)
     )
@@ -135,7 +139,7 @@ async def update_event(event_id: UUID, body: EventUpdate, db: AsyncSession = Dep
     await db.refresh(event)
 
     if time_changed and event.contacts:
-        _notify_contacts(event)
+        background_tasks.add_task(_notify_contacts, event)
 
     return event
 
@@ -151,7 +155,7 @@ async def delete_event(event_id: UUID, db: AsyncSession = Depends(get_db)):
 
 
 @router.patch("/{event_id}/reschedule", response_model=EventResponse)
-async def reschedule_event(event_id: UUID, body: EventReschedule, db: AsyncSession = Depends(get_db)):
+async def reschedule_event(event_id: UUID, body: EventReschedule, background_tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Event).options(selectinload(Event.contacts)).where(Event.id == event_id)
     )
@@ -165,7 +169,7 @@ async def reschedule_event(event_id: UUID, body: EventReschedule, db: AsyncSessi
     await db.refresh(event)
 
     if event.contacts:
-        _notify_contacts(event)
+        background_tasks.add_task(_notify_contacts, event)
 
     return event
 

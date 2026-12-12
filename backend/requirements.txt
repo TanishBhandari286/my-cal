@@ -7,6 +7,7 @@ pydantic
 pydantic-settings
 python-dotenv
 openai
+httpx
 fastapi-mail
 python-multipart
 python-dateutil

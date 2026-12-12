@@ -1,244 +1,178 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Calendar, Contact, Sparkles, LogOut,
-  ChevronLeft, Menu, BarChart3,
+  Home, CalendarDays, Target, LayoutGrid, LogOut, Timer, Archive, Sunrise, BookOpen, ClipboardList, Check,
+  PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import { useSidebar } from "./SidebarContext";
 import { logout } from "../../lib/auth";
+import { getJournal } from "../../lib/api";
+import { todayIST } from "../../lib/planner";
 
-const navItems = [
-  { href: "/calendar",  label: "Calendar",     icon: Calendar,   color: "#6366f1" },
-  { href: "/contacts",  label: "Contacts",     icon: Contact,    color: "#22d3ee" },
-  { href: "/ai",        label: "AI Assistant", icon: Sparkles,   color: "#a78bfa" },
-  { href: "/insights",  label: "Insights",     icon: BarChart3,  color: "#34d399" },
+const main = [
+  { href: "/today",    label: "Today",     icon: Home },
+  { href: "/week",     label: "This week", icon: Target },
+  { href: "/board",    label: "Board",     icon: LayoutGrid },
+  { href: "/calendar", label: "Calendar",  icon: CalendarDays },
+  { href: "/focus",    label: "Focus",     icon: Timer },
 ];
 
-export default function Sidebar() {
-  const pathname = usePathname();
-  const { open, toggle } = useSidebar();
+const daily = [{ href: "/ritual/plan", label: "Plan", icon: Sunrise }];
 
-  const initials = "TC";
+const weekly = [
+  { href: "/ritual/weekly-plan",   label: "Plan",   icon: ClipboardList },
+  { href: "/ritual/weekly-review", label: "Review", icon: BookOpen },
+];
+
+export default function Sidebar({ overlay = false, onClose }: { overlay?: boolean; onClose?: () => void }) {
+  const pathname = usePathname();
+  const { open: ctxOpen, toggle } = useSidebar();
+  const open = overlay ? true : ctxOpen;
+  const [planDone, setPlanDone] = useState(false);
+
+  // the Daily Plan shows a check once today's plan is completed
+  useEffect(() => {
+    let cancelled = false;
+    getJournal("daily_plan", todayIST())
+      .then((e) => !cancelled && setPlanDone(!!e.completed_at))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
+
+  const item = (href: string, label: string, Icon: typeof Home, extra?: React.ReactNode) => {
+    const active = pathname === href || pathname.startsWith(href + "/");
+    return (
+      <Link
+        key={href}
+        href={href}
+        onClick={onClose}
+        title={!open ? label : undefined}
+        className="flex items-center rounded-md transition-colors"
+        style={{
+          gap: 12,
+          padding: open ? "8px 10px" : "8px",
+          justifyContent: open ? "flex-start" : "center",
+          background: active ? "var(--bg-elevated)" : "transparent",
+          color: active ? "var(--text-primary)" : "var(--text-muted)",
+          fontWeight: 500,
+          fontSize: 14,
+        }}
+        onMouseEnter={(e) => {
+          if (!active) {
+            (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.04)";
+            (e.currentTarget as HTMLElement).style.color = "var(--text-primary)";
+          }
+        }}
+        onMouseLeave={(e) => {
+          if (!active) {
+            (e.currentTarget as HTMLElement).style.background = "transparent";
+            (e.currentTarget as HTMLElement).style.color = "var(--text-muted)";
+          }
+        }}
+      >
+        <Icon size={17} strokeWidth={1.75} className="flex-shrink-0" />
+        {open && <span className="whitespace-nowrap flex-1">{label}</span>}
+        {open && extra}
+      </Link>
+    );
+  };
+
+  const section = (label: string) =>
+    open ? (
+      <p className="px-2.5 pt-5 pb-1 text-[11px] font-bold uppercase tracking-wider text-text-dim">{label}</p>
+    ) : (
+      <div className="my-3 mx-2" style={{ borderTop: "1px solid var(--border-subtle)" }} />
+    );
 
   return (
     <>
-      {/* Mobile overlay */}
-      {open && (
-        <div
-          className="fixed inset-0 z-30 lg:hidden"
-          style={{ background: "rgba(0,0,0,0.5)" }}
-          onClick={toggle}
-        />
+      {open && (overlay || true) && (
+        <div className={`fixed inset-0 z-30 bg-black/50 ${overlay ? "" : "lg:hidden"}`} onClick={overlay ? onClose : toggle} />
       )}
 
       <aside
         className="fixed left-0 top-0 h-screen z-40 flex flex-col overflow-hidden"
         style={{
           width: open ? "var(--sidebar-expanded)" : "var(--sidebar-collapsed)",
-          background: "var(--bg-surface)",
-          borderRight: "1px solid var(--border-subtle)",
-          transition: "width 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
+          background: "var(--bg-sidebar)",
+          transition: "width 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
         }}
       >
-        {/* ── Logo / Header ── */}
-        <div
-          className="flex items-center h-16 px-4 flex-shrink-0 relative"
-          style={{ borderBottom: "1px solid var(--border-subtle)" }}
-        >
-          {/* Logo icon — always visible */}
-          <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-            style={{ background: "var(--gradient-primary)" }}
-          >
-            <Calendar size={16} className="text-white" />
-          </div>
-
-          {/* App name — only when open */}
-          <div
-            className="ml-3 overflow-hidden"
-            style={{
-              opacity: open ? 1 : 0,
-              width: open ? "auto" : 0,
-              transition: "opacity 0.2s ease, width 0.25s ease",
-              whiteSpace: "nowrap",
-            }}
-          >
-            <span
-              className="font-display text-base font-bold"
-              style={{ color: "var(--text-primary)" }}
-            >
-              Tanish&apos;s
+        <div className="flex items-center h-14 px-4 flex-shrink-0">
+          {open ? (
+            <span className="text-[15px] font-semibold whitespace-nowrap flex-1" style={{ color: "var(--text-primary)" }}>
+              Tanish&apos;s Planner
             </span>
-            <span
-              className="font-display text-base font-bold gradient-text ml-1"
+          ) : (
+            <div
+              className="w-7 h-7 rounded-md flex items-center justify-center text-xs font-bold mx-auto"
+              style={{ background: "var(--accent-blue)", color: "#08090a" }}
             >
-              Calendar
-            </span>
-          </div>
-
-          {/* Toggle button — only when open */}
-          {open && (
-            <button
-              onClick={toggle}
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center transition-colors"
-              style={{ color: "var(--text-muted)" }}
-              onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--bg-elevated)"; (e.currentTarget as HTMLElement).style.color = "var(--text-primary)"; }}
-              onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "var(--text-muted)"; }}
-            >
-              <ChevronLeft size={14} />
-            </button>
+              T
+            </div>
           )}
         </div>
 
-        {/* ── Open toggle when collapsed ── */}
-        {!open && (
-          <button
-            onClick={toggle}
-            className="mx-auto mt-3 w-8 h-8 rounded-lg flex items-center justify-center transition-colors flex-shrink-0"
-            style={{ color: "var(--text-muted)" }}
-            onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--bg-elevated)"; (e.currentTarget as HTMLElement).style.color = "var(--text-primary)"; }}
-            onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "var(--text-muted)"; }}
-          >
-            <Menu size={16} />
-          </button>
-        )}
+        <nav className="flex-1 px-3 pt-1 overflow-y-auto overflow-x-hidden">
+          <div className="space-y-0.5">{main.map((m) => item(m.href, m.label, m.icon))}</div>
 
-        {/* ── Nav Items ── */}
-        <nav className="flex-1 py-4 space-y-1 px-2 overflow-hidden">
-          {navItems.map(({ href, label, icon: Icon, color }) => {
-            const isActive = pathname.startsWith(href);
-            return (
-              <div
-                key={href}
-                className="tooltip"
-                data-tip={!open ? label : undefined}
-              >
-                <Link
-                  href={href}
-                  className="flex items-center rounded-xl transition-all duration-150 group"
-                  style={{
-                    gap: open ? "12px" : "0",
-                    padding: open ? "10px 12px" : "10px",
-                    justifyContent: open ? "flex-start" : "center",
-                    background: isActive ? `${color}18` : "transparent",
-                    color: isActive ? color : "var(--text-muted)",
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isActive) {
-                      (e.currentTarget as HTMLElement).style.background = "var(--bg-elevated)";
-                      (e.currentTarget as HTMLElement).style.color = "var(--text-primary)";
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isActive) {
-                      (e.currentTarget as HTMLElement).style.background = "transparent";
-                      (e.currentTarget as HTMLElement).style.color = "var(--text-muted)";
-                    }
-                  }}
-                >
-                  {/* Active indicator */}
-                  {isActive && (
-                    <div
-                      className="absolute left-0 w-0.5 h-6 rounded-r-full"
-                      style={{ background: color }}
-                    />
-                  )}
+          {section("Daily rituals")}
+          <div className="space-y-0.5">
+            {daily.map((m) =>
+              item(
+                m.href,
+                m.label,
+                m.icon,
+                planDone ? <Check size={14} className="text-text-muted" aria-label="Done today" /> : null
+              )
+            )}
+          </div>
 
-                  <div
-                    className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors"
-                    style={{
-                      background: isActive ? `${color}22` : "transparent",
-                      color: isActive ? color : "inherit",
-                    }}
-                  >
-                    <Icon size={17} />
-                  </div>
+          {section("Weekly rituals")}
+          <div className="space-y-0.5">{weekly.map((m) => item(m.href, m.label, m.icon))}</div>
 
-                  <span
-                    className="text-sm font-medium overflow-hidden"
-                    style={{
-                      opacity: open ? 1 : 0,
-                      width: open ? "auto" : 0,
-                      transition: "opacity 0.15s ease, width 0.25s ease",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {label}
-                  </span>
-                </Link>
-              </div>
-            );
-          })}
+          <div className="mt-5 space-y-0.5">{item("/backlog", "Backlog", Archive)}</div>
         </nav>
 
-        {/* ── Bottom section ── */}
-        <div
-          className="px-2 py-3 space-y-1 flex-shrink-0"
-          style={{ borderTop: "1px solid var(--border-subtle)" }}
-        >
-
-          {/* Sign out */}
-          <div className="tooltip" data-tip={!open ? "Sign out" : undefined}>
+        {!overlay && (
+          <div className="px-3 py-3 space-y-0.5 flex-shrink-0">
+            <button
+              onClick={toggle}
+              className="flex items-center rounded-md w-full transition-colors"
+              style={{
+                gap: 12,
+                padding: open ? "8px 10px" : "8px",
+                justifyContent: open ? "flex-start" : "center",
+                color: "var(--text-dim)",
+                fontSize: 13,
+              }}
+              title={open ? "Collapse" : "Expand"}
+            >
+              {open ? <PanelLeftClose size={16} strokeWidth={1.75} /> : <PanelLeftOpen size={16} strokeWidth={1.75} />}
+              {open && <span>Collapse</span>}
+            </button>
             <button
               onClick={logout}
-              className="flex items-center rounded-xl w-full transition-colors"
+              className="flex items-center rounded-md w-full transition-colors hover:text-accent-red"
               style={{
-                gap: open ? "12px" : "0",
-                padding: open ? "8px 12px" : "8px",
+                gap: 12,
+                padding: open ? "8px 10px" : "8px",
                 justifyContent: open ? "flex-start" : "center",
-                color: "var(--text-muted)",
+                color: "var(--text-dim)",
+                fontSize: 13,
               }}
-              onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "rgba(244,63,94,0.08)"; (e.currentTarget as HTMLElement).style.color = "var(--accent-red)"; }}
-              onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; (e.currentTarget as HTMLElement).style.color = "var(--text-muted)"; }}
+              title="Sign out"
             >
-              <div className="w-8 h-8 flex items-center justify-center flex-shrink-0">
-                <LogOut size={15} />
-              </div>
-              <span
-                className="text-xs overflow-hidden"
-                style={{
-                  opacity: open ? 1 : 0,
-                  width: open ? "auto" : 0,
-                  transition: "opacity 0.15s ease",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Sign out
-              </span>
+              <LogOut size={16} strokeWidth={1.75} />
+              {open && <span>Sign out</span>}
             </button>
           </div>
-
-          {/* Avatar */}
-          <div
-            className="flex items-center mt-2"
-            style={{
-              gap: open ? "10px" : "0",
-              padding: open ? "6px 12px" : "6px",
-              justifyContent: open ? "flex-start" : "center",
-            }}
-          >
-            <div
-              className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0"
-              style={{ background: "var(--gradient-primary)" }}
-            >
-              {initials}
-            </div>
-            <div
-              className="overflow-hidden"
-              style={{
-                opacity: open ? 1 : 0,
-                width: open ? "auto" : 0,
-                transition: "opacity 0.15s ease",
-                whiteSpace: "nowrap",
-              }}
-            >
-              <p className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Tanish</p>
-              <p className="text-xs" style={{ color: "var(--text-dim)" }}>Personal</p>
-            </div>
-          </div>
-        </div>
+        )}
       </aside>
     </>
   );

@@ -1,170 +1,204 @@
-"""Weekly digest email service."""
+"""Daily digest email service: today's events and tasks."""
 
+import asyncio
 import os
-import smtplib
-from collections import defaultdict
 from datetime import datetime, timedelta
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
+from html import escape
 from typing import List
 
 import pytz
-from sqlalchemy import select, and_
+from dateutil.rrule import rrulestr
+from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 
-from models import Event
+from models import Event, Task
+from services.email_service import email_configured, send_email
 
 IST = pytz.timezone("Asia/Kolkata")
 
-DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+PRIORITY_LABELS = {3: "High", 2: "Medium", 1: "Low"}
+PRIORITY_COLORS = {3: "#f7768e", 2: "#e0af68", 1: "#7aa2f7"}
 
 
-def _get_week_range():
-    """Get Monday 00:00 to Sunday 23:59 of the current week in IST."""
+def _get_day_range():
+    """Get today's 00:00 to next 00:00 in IST."""
     now = datetime.now(IST)
-    monday = now - timedelta(days=now.weekday())
-    monday = monday.replace(hour=0, minute=0, second=0, microsecond=0)
-    sunday = monday + timedelta(days=6, hours=23, minutes=59, seconds=59)
-    return monday, sunday
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return start, start + timedelta(days=1)
 
 
-def _build_digest_html(events: List[Event]) -> str:
-    """Build the HTML weekly digest email body.
+def _aware(dt: datetime) -> datetime:
+    return dt.astimezone(IST) if dt.tzinfo else IST.localize(dt)
 
-    Args:
-        events: List of Event ORM objects for the current week.
 
-    Returns:
-        HTML string.
-    """
-    monday, sunday = _get_week_range()
-
-    events_by_day = defaultdict(list)
-    total_hours = 0.0
-    total_count = 0
-
+def _occurrences_today(events: List[Event], day_start: datetime, day_end: datetime) -> list[dict]:
+    """Return today's occurrences, expanding recurring events."""
+    items = []
     for ev in events:
-        start = ev.start_time.astimezone(IST) if ev.start_time.tzinfo else IST.localize(ev.start_time)
-        day_idx = start.weekday()
-        duration_hours = (ev.end_time - ev.start_time).total_seconds() / 3600
-        events_by_day[day_idx].append({
-            "title": ev.title,
-            "start": start,
-            "duration_hours": duration_hours,
-        })
-        total_hours += duration_hours
-        total_count += 1
+        start, end = _aware(ev.start_time), _aware(ev.end_time)
+        duration = end - start
 
-    day_rows = []
-    for i in range(7):
-        day_name = DAYS[i]
-        day_date = monday + timedelta(days=i)
-        date_str = day_date.strftime("%d %b")
-        day_events = events_by_day.get(i, [])
-
-        if day_events:
-            items = "".join(
-                f'<tr><td style="padding:4px 0;color:#cdd6f4;font-size:13px">'
-                f'<span style="color:#e0af68">·</span> '
-                f'{ev["start"].strftime("%I:%M %p")}</td>'
-                f'<td style="padding:4px 0;color:#cdd6f4;font-size:13px">{ev["title"]}</td>'
-                f'<td style="padding:4px 0;color:#a9b1d6;font-size:12px;text-align:right">'
-                f'({ev["duration_hours"]:.1f}h)</td></tr>'
-                for ev in day_events
-            )
-            items = f'<table style="width:100%">{items}</table>'
+        if ev.recurrence_rule:
+            try:
+                rule = rrulestr(ev.recurrence_rule, dtstart=start)
+                hits = rule.between(day_start - duration, day_end, inc=True)
+            except Exception:
+                hits = [start]
+            if ev.recurrence_end:
+                limit = _aware(ev.recurrence_end)
+                hits = [h for h in hits if h <= limit]
+            occurrences = [(h, h + duration) for h in hits]
         else:
-            items = '<p style="color:#a9b1d6;font-size:13px;margin:4px 0">(No events)</p>'
+            occurrences = [(start, end)]
 
-        day_rows.append(f"""
-            <tr>
-                <td style="padding:16px 24px;border-top:1px solid #2a2d5a">
-                    <h3 style="color:#e0af68;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 8px 0">
-                        {day_name} · {date_str}
-                    </h3>
-                    {items}
-                </td>
-            </tr>
-        """)
+        for s, e in occurrences:
+            if s < day_end and e > day_start:
+                items.append({"title": ev.title, "start": s, "hours": duration.total_seconds() / 3600, "location": ev.location})
 
-    total_hours_display = int(total_hours) if total_hours == int(total_hours) else round(total_hours, 1)
-
-    return f"""\
-<html>
-<body style="background-color:#1a1b2e;margin:0;padding:24px;font-family:-apple-system,BlinkMacSystemFont,sans-serif">
-<table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background-color:#16213e;border:1px solid #2a2d5a;border-radius:12px">
-    <tr>
-        <td style="padding:24px 24px 16px;text-align:center">
-            <h2 style="color:#7aa2f7;font-size:20px;font-weight:700;margin:0">Your Week Ahead</h2>
-            <p style="color:#a9b1d6;font-size:13px;margin:4px 0 0">
-                Week of {monday.strftime('%a %d %b')} – {sunday.strftime('%a %d %b')}
-            </p>
-        </td>
-    </tr>
-    {''.join(day_rows)}
-    <tr>
-        <td style="padding:20px 24px;border-top:1px solid #2a2d5a;text-align:center">
-            <p style="color:#a9b1d6;font-size:12px;margin:0">
-                Total this week: <span style="color:#cdd6f4;font-weight:600">{total_count} events</span> · <span style="color:#cdd6f4;font-weight:600">{total_hours_display}h</span>
-            </p>
-        </td>
-    </tr>
-</table>
-</body>
-</html>"""
+    items.sort(key=lambda i: i["start"])
+    return items
 
 
-async def generate_and_send_weekly_digest(session_factory) -> dict:
-    """Fetch this week's events, build the digest, and send via SMTP.
+def _section(title: str, body: str) -> str:
+    return f"""
+        <tr>
+            <td style="padding:16px 24px;border-top:1px solid #2a2d5a">
+                <h3 style="color:#e0af68;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 8px 0">{title}</h3>
+                {body}
+            </td>
+        </tr>"""
 
-    Args:
-        session_factory: Async session factory for DB access.
+
+def _empty(text: str) -> str:
+    return f'<p style="color:#a9b1d6;font-size:13px;margin:4px 0">{text}</p>'
+
+
+def _build_digest_html(occurrences: list[dict], overdue: List[Task], due_today: List[Task], undated_count: int) -> str:
+    """The daily digest, in the app's look (see services/email_templates.py)."""
+    from services import email_templates as T
+
+    day_start, _ = _get_day_range()
+
+    def event_rows() -> str:
+        out = []
+        for o in occurrences:
+            where = f'<div style="font-size:12px;font-weight:600;color:{T.DIM};padding:2px 0 0 10px">{escape(o["location"])}</div>' if o["location"] else ""
+            mins = int(round(o["hours"] * 60))
+            out.append(
+                T.row(
+                    f'<td style="padding:11px 0 11px 14px;width:64px;font-size:12px;font-weight:600;color:{T.MUTED};white-space:nowrap;vertical-align:top">{o["start"].strftime("%H:%M")}</td>'
+                    f'<td style="padding:11px 8px;border-left:3px solid #4a9eff;font-size:14px;font-weight:600;color:{T.TEXT}">'
+                    f'<span style="padding-left:10px">{escape(o["title"])}</span>{where}</td>'
+                    f'<td style="padding:11px 14px 11px 0;text-align:right;vertical-align:top">{T.pill(T.fmt_estimate(mins), T.CHIP, T.MUTED, 3)}</td>'
+                )
+            )
+        return "".join(out)
+
+    def task_rows(tasks: List[Task], show_due: bool) -> str:
+        out = []
+        for t in tasks:
+            chips = []
+            if show_due:
+                chips.append(f'<span style="font-size:12px;font-weight:700;color:{T.RED}">Overdue {t.due_date.strftime("%d %b")}</span>')
+            if t.priority > 0:
+                chips.append(T.pill("Priority", T.PURPLE_BG, T.PURPLE))
+            if t.tag:
+                chips.append(T.tag(t.tag))
+            est = T.pill(T.fmt_estimate(t.estimate_minutes), T.CHIP, T.MUTED, 3) if t.estimate_minutes else ""
+            out.append(
+                T.row(
+                    f'<td style="padding:11px 0 11px 14px;width:22px;font-size:17px;color:#5d5d66;vertical-align:middle">&#9675;</td>'
+                    f'<td style="padding:11px 8px;font-size:14px;font-weight:600;color:{T.TEXT}">{escape(t.title)}</td>'
+                    f'<td style="padding:11px 0;text-align:right;white-space:nowrap">{"&nbsp;&nbsp;".join(chips)}</td>'
+                    f'<td style="padding:11px 14px 11px 10px;text-align:right;width:1%">{est}</td>'
+                )
+            )
+        return "".join(out)
+
+    sections = [T.section("Events", event_rows() if occurrences else T.empty("No events today."))]
+    if overdue:
+        sections.append(T.section("Overdue", task_rows(overdue, True)))
+    sections.append(T.section("Today", task_rows(due_today, False) if due_today else T.empty("Nothing planned for today.")))
+
+    all_tasks = list(overdue) + list(due_today)
+    planned = sum(t.estimate_minutes or 0 for t in all_tasks)
+    bits = [f"{len(all_tasks)} task{'s' if len(all_tasks) != 1 else ''}"]
+    if planned:
+        bits.append(f"{T.fmt_human(planned)} planned")
+    bits.append(f"{len(occurrences)} event{'s' if len(occurrences) != 1 else ''}")
+    summary = ", ".join(bits)
+
+    cta = (
+        f'<tr><td style="padding:26px 28px 0">{T.button("Open your day", T.app_url("/today"))}'
+        + (
+            f'<div style="padding-top:14px;font-size:13px;color:{T.DIM}">{undated_count} task{"s" if undated_count != 1 else ""} waiting in your backlog.</div>'
+            if undated_count
+            else ""
+        )
+        + "</td></tr>"
+    )
+
+    return T.shell(
+        preheader=summary,
+        title="Your day ahead",
+        subtitle=f"{day_start.strftime('%A, %d %B')}  ·  {summary}",
+        body="".join(sections) + cta,
+        footer="Sent every morning by your planner.",
+    )
+
+
+async def generate_and_send_daily_digest(session_factory) -> dict:
+    """Fetch today's events and tasks, build the digest, and send via SMTP.
 
     Returns:
-        Dict with status and events_count.
+        Dict with status, events_count and tasks_count.
     """
-    smtp_user = os.getenv("SMTP_USER", "")
-    smtp_password = os.getenv("SMTP_PASSWORD", "")
-    email_from = os.getenv("EMAIL_FROM", smtp_user)
-    digest_email = os.getenv("DIGEST_EMAIL", os.getenv("EMAIL_FROM", ""))
+    digest_email = os.getenv("DIGEST_EMAIL", "")
 
-    if not digest_email or not smtp_user:
-        print("[DIGEST] SMTP or DIGEST_EMAIL not configured; skipping.")
-        return {"status": "skipped", "events_count": 0}
+    if not digest_email or not email_configured():
+        print("[DIGEST] Email provider or DIGEST_EMAIL not configured; skipping.")
+        return {"status": "skipped", "events_count": 0, "tasks_count": 0}
 
-    monday, sunday = _get_week_range()
-    # Make timezone-aware
-    monday = monday.astimezone(IST) if not monday.tzinfo else monday
-    sunday = sunday.astimezone(IST) if not sunday.tzinfo else sunday
+    day_start, day_end = _get_day_range()
+    today = day_start.date()
 
     async with session_factory() as session:
-        result = await session.execute(
+        # Non-recurring events overlapping today, plus every recurring event (expanded in Python).
+        ev_result = await session.execute(
             select(Event)
             .options(selectinload(Event.contacts))
-            .where(and_(Event.start_time >= monday, Event.end_time <= sunday))
-            .order_by(Event.start_time.asc())
+            .where(
+                or_(
+                    Event.recurrence_rule.is_not(None),
+                    (Event.start_time < day_end) & (Event.end_time > day_start),
+                )
+            )
         )
-        events = result.scalars().all()
+        events = ev_result.scalars().all()
 
-    html_body = _build_digest_html(events)
+        task_result = await session.execute(
+            select(Task)
+            .where(Task.completed_at.is_(None), Task.due_date <= today)
+            .order_by(Task.due_date.asc(), Task.priority.desc(), Task.created_at.asc())
+        )
+        tasks = task_result.scalars().all()
 
-    subject = f"Your week ahead — {monday.strftime('%a %d %b')}"
+        undated = (
+            await session.execute(select(Task.id).where(Task.completed_at.is_(None), Task.due_date.is_(None)))
+        ).scalars().all()
 
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    msg["From"] = email_from
-    msg["To"] = digest_email
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
+    occurrences = _occurrences_today(events, day_start, day_end)
+    overdue = [t for t in tasks if t.due_date < today]
+    due_today = [t for t in tasks if t.due_date == today]
 
-    try:
-        smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-        smtp_port = int(os.getenv("SMTP_PORT", "587"))
-        with smtplib.SMTP(smtp_host, smtp_port) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_password)
-            server.sendmail(email_from, digest_email, msg.as_string())
-        print(f"[DIGEST] Weekly digest sent to {digest_email} — {len(events)} events")
-        return {"status": "sent", "events_count": len(events)}
-    except Exception as e:
-        print(f"[DIGEST] Failed to send: {e}")
-        return {"status": "failed", "events_count": len(events)}
+    html_body = _build_digest_html(occurrences, overdue, due_today, len(undated))
+
+    subject = f"Your day ahead — {day_start.strftime('%a %d %b')}"
+
+    counts = {"events_count": len(occurrences), "tasks_count": len(tasks)}
+    # send_email is blocking; keep it off the event loop.
+    ok = await asyncio.to_thread(send_email, digest_email, subject, html_body)
+    if ok:
+        print(f"[DIGEST] Daily digest sent to {digest_email} — {counts}")
+        return {"status": "sent", **counts}
+    return {"status": "failed", **counts}

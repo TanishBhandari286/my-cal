@@ -66,6 +66,69 @@ export interface ContactUpdateData {
   phone?: string;
 }
 
+export interface Task {
+  id: string;
+  title: string;
+  notes?: string | null;
+  due_date?: string | null; // YYYY-MM-DD
+  priority: number; // 0 none, 1 low, 2 medium, 3 high
+  estimate_minutes?: number | null;
+  tag?: string | null;
+  actual_seconds?: number;
+  position?: number | null;
+  timer_started_at?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+}
+
+export interface Subtask {
+  id: string;
+  task_id: string;
+  title: string;
+  completed_at?: string | null;
+  created_at: string;
+}
+
+export interface TaskDetail extends Task {
+  subtasks: Subtask[];
+}
+
+export type JournalKind = "daily_plan" | "weekly_plan" | "weekly_review";
+
+export interface JournalEntry {
+  kind: JournalKind;
+  period_start: string;
+  content: string;
+  completed_at?: string | null;
+}
+
+export interface TaskCreateData {
+  title: string;
+  notes?: string;
+  due_date?: string | null;
+  priority?: number;
+  estimate_minutes?: number | null;
+  tag?: string | null;
+}
+
+export interface TaskUpdateData {
+  title?: string;
+  notes?: string | null;
+  due_date?: string | null;
+  priority?: number;
+  estimate_minutes?: number | null;
+  tag?: string | null;
+  completed?: boolean;
+}
+
+export interface Objective {
+  id: string;
+  title: string;
+  week_start: string; // Monday, YYYY-MM-DD
+  completed_at?: string | null;
+  created_at: string;
+}
+
 export const EVENT_COLORS = [
   { value: "#7aa2f7", label: "Blue" },
   { value: "#bb9af7", label: "Purple" },

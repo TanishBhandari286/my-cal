@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/insights", tags=["insights"])
 IST = pytz.timezone("Asia/Kolkata")
 
 
-@router.get("/")
+@router.get("")
 async def get_insights(db: AsyncSession = Depends(get_db)):
     """Return productivity and calendar analytics for the insights page."""
     result = await db.execute(

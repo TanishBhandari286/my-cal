@@ -122,7 +122,7 @@ export default function EventModal({
   const [endTime, setEndTime] = useState(getInitialEnd());
   const [location, setLocation] = useState(event?.location || quickAdd?.parsed_event?.location || "");
   const [meetLink, setMeetLink] = useState(event?.meet_link || "");
-  const [color, setColor] = useState(event?.color || "#6366f1");
+  const [color, setColor] = useState(event?.color || "#4a9eff");
   const [repeats, setRepeats] = useState(parsed.freq !== "none");
   const [repeatFreq, setRepeatFreq] = useState(parsed.freq !== "none" ? parsed.freq : "weekly");
   const [repeatDays, setRepeatDays] = useState<number[]>(parsed.bydays);
@@ -368,7 +368,7 @@ export default function EventModal({
                   style={{ ...inputStyle, resize: "none" }}
                   onFocus={(e) => {
                     (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                    (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                    (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(74,158,255,0.12)";
                   }}
                   onBlur={(e) => {
                     (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -387,7 +387,7 @@ export default function EventModal({
                     style={inputStyle}
                     onFocus={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(74,158,255,0.12)";
                     }}
                     onBlur={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -403,7 +403,7 @@ export default function EventModal({
                     style={inputStyle}
                     onFocus={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(74,158,255,0.12)";
                     }}
                     onBlur={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -425,7 +425,7 @@ export default function EventModal({
                     style={{ ...inputStyle, paddingLeft: "36px" }}
                     onFocus={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(74,158,255,0.12)";
                     }}
                     onBlur={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -447,7 +447,7 @@ export default function EventModal({
                     style={{ ...inputStyle, paddingLeft: "36px" }}
                     onFocus={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                      (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(74,158,255,0.12)";
                     }}
                     onBlur={(e) => {
                       (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -526,7 +526,7 @@ export default function EventModal({
                             background: repeatFreq === freq ? "var(--accent-primary)" : "var(--bg-elevated)",
                             color: repeatFreq === freq ? "white" : "var(--text-muted)",
                             border: `1px solid ${repeatFreq === freq ? "var(--accent-primary)" : "var(--border)"}`,
-                            boxShadow: repeatFreq === freq ? "0 4px 12px rgba(99,102,241,0.35)" : "none",
+                            boxShadow: repeatFreq === freq ? "0 4px 12px rgba(74,158,255,0.35)" : "none",
                           }}
                         >
                           {freq}
@@ -566,7 +566,7 @@ export default function EventModal({
                           onClick={() => setRepeatEndType(t)}
                           className="py-2.5 rounded-xl text-xs font-medium capitalize transition-all"
                           style={{
-                            background: repeatEndType === t ? "rgba(99,102,241,0.15)" : "var(--bg-elevated)",
+                            background: repeatEndType === t ? "rgba(74,158,255,0.15)" : "var(--bg-elevated)",
                             color: repeatEndType === t ? "var(--accent-primary)" : "var(--text-muted)",
                             border: `1px solid ${repeatEndType === t ? "var(--accent-primary)" : "var(--border)"}`,
                           }}
@@ -647,7 +647,7 @@ export default function EventModal({
                   style={{ ...inputStyle, paddingLeft: "38px" }}
                   onFocus={(e) => {
                     (e.target as HTMLElement).style.borderColor = "var(--accent-primary)";
-                    (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(99,102,241,0.12)";
+                    (e.target as HTMLElement).style.boxShadow = "0 0 0 3px rgba(74,158,255,0.12)";
                   }}
                   onBlur={(e) => {
                     (e.target as HTMLElement).style.borderColor = "var(--border)";
@@ -675,7 +675,7 @@ export default function EventModal({
                         onClick={() => toggleContact(c.id)}
                         className="w-full text-left flex items-center gap-3 px-4 py-3 transition-colors"
                         style={{
-                          background: isSelected ? "rgba(99,102,241,0.08)" : "transparent",
+                          background: isSelected ? "rgba(74,158,255,0.08)" : "transparent",
                           borderBottom: i < arr.length - 1 ? "1px solid var(--border-subtle)" : "none",
                         }}
                         onMouseEnter={(e) => {

@@ -40,7 +40,7 @@ docker compose exec backend alembic revision --autogenerate -m "description"
 | SMTP_PASSWORD | Gmail app password |
 | EMAIL_FROM | From address for outgoing emails |
 | OPENAI_API_KEY | OpenAI API key for AI queries |
-| DIGEST_EMAIL | Email to receive weekly digests |
+| DIGEST_EMAIL | Email to receive the daily digest (8:00 IST) |
 | PASETO_SECRET_KEY | 32-byte hex key — generate with `openssl rand -hex 32` |
 | ADMIN_USERNAME | Login username |
 | ADMIN_PASSWORD | Login password |
