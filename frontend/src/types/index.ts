@@ -22,12 +22,6 @@ export interface Event {
   updated_at?: string;
 }
 
-export interface AIMessage {
-  role: "user" | "assistant";
-  content: string;
-  timestamp: Date;
-}
-
 export interface EventCreateData {
   title: string;
   description?: string;

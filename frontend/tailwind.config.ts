@@ -24,50 +24,18 @@ const config: Config = {
         "text-secondary":"#c4c4c8",
         "text-muted":    "#8b8b91",
         "text-dim":      "#5d5d63",
-        "text-yellow":   "#f2c14b",
       },
       fontFamily: {
-        sans:    ["Nunito Sans", "Avenir", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
-        display: ["Nunito Sans", "Avenir", "sans-serif"],
-        mono:    ["JetBrains Mono", "Fira Code", "monospace"],
-      },
-      backgroundImage: {
-        "gradient-primary": "linear-gradient(135deg, #4a9eff 0%, #4a9eff 100%)",
-        "gradient-dark":    "linear-gradient(180deg, #0d0e1a 0%, #12132a 100%)",
-      },
-      boxShadow: {
-        "glow-sm":  "none",
-        "glow":     "none",
-        "glow-lg":  "none",
-        "panel":    "0 1px 2px rgba(0,0,0,0.4)",
-        "modal":    "0 20px 60px rgba(0,0,0,0.6)",
+        sans: ["Nunito Sans", "Avenir", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
       },
       borderRadius: {
         "lg":  "6px",
         "xl":  "8px",
         "2xl": "10px",
-        "3xl": "14px",
-      },
-      transitionTimingFunction: {
-        "spring": "cubic-bezier(0.34, 1.56, 0.64, 1)",
-      },
-      keyframes: {
-        "sidebar-open": {
-          from: { width: "64px" },
-          to:   { width: "240px" },
-        },
-        "sidebar-close": {
-          from: { width: "240px" },
-          to:   { width: "64px" },
-        },
-      },
-      animation: {
-        "sidebar-open":  "sidebar-open 0.25s cubic-bezier(0.4,0,0.2,1) forwards",
-        "sidebar-close": "sidebar-close 0.25s cubic-bezier(0.4,0,0.2,1) forwards",
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [],
 };
 
 export default config;

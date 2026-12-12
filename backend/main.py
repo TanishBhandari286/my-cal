@@ -10,7 +10,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from auth import get_current_user
 from database import async_session
-from routers import ai, contacts, digest, events, assistant, insights, journal, objectives, plan, tasks
+from routers import assistant, contacts, events, journal, objectives, plan, tasks
 from routers.auth_router import router as auth_router
 
 
@@ -58,9 +58,6 @@ protected.include_router(objectives.router)
 protected.include_router(journal.router)
 protected.include_router(plan.router)
 protected.include_router(assistant.router)
-protected.include_router(ai.router)
-protected.include_router(digest.router)
-protected.include_router(insights.router)
 app.include_router(protected)
 
 

@@ -17,12 +17,12 @@ from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
 import pytz
-from openai import AsyncOpenAI
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import Event, Objective, Task
 from schemas import PlanEstimate, PlanItem, PlanNumbers, PlanSuggestion
+from services import llm
 from services.digest_service import _occurrences_today
 
 IST = pytz.timezone("Asia/Kolkata")
@@ -41,8 +41,7 @@ class PlanError(Exception):
         self.status = status
 
 
-def is_configured() -> bool:
-    return bool(os.getenv("LLM_BASE_URL") and os.getenv("LLM_API_KEY"))
+is_configured = llm.is_configured
 
 
 def _hhmm(minutes: int) -> str:
@@ -210,29 +209,6 @@ def _extract_json(text: str) -> dict:
     return json.loads(text[start : end + 1])
 
 
-async def _ask_llm(payload: dict) -> str:
-    client = AsyncOpenAI(
-        base_url=os.environ["LLM_BASE_URL"],
-        api_key=os.environ["LLM_API_KEY"],
-        timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "60")),
-        max_retries=1,
-    )
-    model = os.getenv("LLM_MODEL", "").strip()
-    if not model:
-        # the key is limited to one model: use whatever the gateway lists first
-        models = await client.models.list()
-        model = models.data[0].id
-    resp = await client.chat.completions.create(
-        model=model,
-        temperature=0.2,
-        messages=[
-            {"role": "system", "content": system_prompt()},
-            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-        ],
-    )
-    return resp.choices[0].message.content or ""
-
-
 def _short(v, limit=160) -> str:
     return str(v or "").strip()[:limit]
 
@@ -297,7 +273,13 @@ async def suggest(db: AsyncSession, day: date) -> PlanSuggestion:
         raise PlanError("There are no tasks to plan. Add a few tasks first.", 422)
 
     try:
-        text = await _ask_llm(_llm_payload(ctx))
+        text = await llm.complete(
+            [
+                {"role": "system", "content": system_prompt()},
+                {"role": "user", "content": json.dumps(_llm_payload(ctx), ensure_ascii=False)},
+            ],
+            temperature=0.2,
+        )
     except Exception as e:  # network, auth, model errors: never leak details to the client
         print(f"[PLAN] LLM request failed: {type(e).__name__}: {e}")
         raise PlanError("The AI service didn't respond. Check the Bifrost URL, key and model, then try again.")

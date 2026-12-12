@@ -132,13 +132,6 @@ export const WORK_HOURS = { start: 9, end: 17 };
 export const ZIGZAG_BG =
   "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='6'><polyline points='0,5 3,1 6,5 9,1 12,5' fill='none' stroke='%23666' stroke-width='1'/></svg>\")";
 
-export function fmtClock12(sec: number): string {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
 export function fmtMinSec(sec: number): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 }

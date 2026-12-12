@@ -43,18 +43,6 @@ export async function getEvents(startDate?: string, endDate?: string): Promise<E
   return data;
 }
 
-export async function getExpandedEvents(eventId: string, fromDate: string, toDate: string): Promise<Event[]> {
-  const { data } = await client.get<Event[]>(`/api/events/${eventId}/expand`, {
-    params: { from_date: fromDate, to_date: toDate },
-  });
-  return data;
-}
-
-export async function getEvent(id: string): Promise<Event> {
-  const { data } = await client.get<Event>(`/api/events/${id}`);
-  return data;
-}
-
 export async function createEvent(eventData: EventCreateData): Promise<Event> {
   const { data } = await client.post<Event>("/api/events", eventData);
   return data;
@@ -79,11 +67,6 @@ export async function getContacts(): Promise<Contact[]> {
   return data;
 }
 
-export async function getContact(id: string): Promise<Contact> {
-  const { data } = await client.get<Contact>(`/api/contacts/${id}`);
-  return data;
-}
-
 export async function createContact(contactData: ContactCreateData): Promise<Contact> {
   const { data } = await client.post<Contact>("/api/contacts", contactData);
   return data;
@@ -96,65 +79,6 @@ export async function updateContact(id: string, contactData: ContactUpdateData):
 
 export async function deleteContact(id: string): Promise<void> {
   await client.delete(`/api/contacts/${id}`);
-}
-
-export interface AIAction {
-  action: "created" | "updated" | "deleted" | string;
-  event_id?: string;
-  event_title?: string;
-  message?: string;
-}
-
-export interface AIQueryResult {
-  answer: string;
-  actions: AIAction[];
-}
-
-export async function queryAI(message: string): Promise<AIQueryResult> {
-  const { data } = await client.post<{ answer: string; actions: AIAction[] }>("/api/ai/query", { message });
-  return { answer: data.answer, actions: data.actions || [] };
-}
-
-export interface ParsedEventResult {
-  parsed_event: {
-    title: string | null;
-    start_time: string | null;
-    end_time: string | null;
-    description: string | null;
-    location: string | null;
-    mentioned_names: string[];
-  };
-  contact_ids: string[];
-  unresolved_names: string[];
-}
-
-export async function parseNaturalEvent(text: string): Promise<ParsedEventResult> {
-  const { data } = await client.post<ParsedEventResult>("/api/events/parse-natural", { text });
-  return data;
-}
-
-export async function sendDigestNow(): Promise<{ status: string; events_count: number; tasks_count: number }> {
-  const { data } = await client.post<{ status: string; events_count: number; tasks_count: number }>("/api/digest/send-now");
-  return data;
-}
-
-export interface InsightsData {
-  this_week: { events: number; hours: number };
-  today: { events: number; hours: number; upcoming: number };
-  all_time: { events: number; hours: number };
-  productivity_score: number;
-  avg_weekly_hours: number;
-  busiest_day: string;
-  peak_hour: string;
-  weekly_hours: number[];
-  hours_by_dow: number[];
-  activity_by_hour: number[];
-  events_by_month: Record<string, number>;
-}
-
-export async function getInsights(): Promise<InsightsData> {
-  const { data } = await client.get<InsightsData>("/api/insights");
-  return data;
 }
 
 

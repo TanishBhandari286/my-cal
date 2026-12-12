@@ -71,46 +71,6 @@ class EventResponse(EventBase):
     model_config = {"from_attributes": True}
 
 
-class ExpandQuery(BaseModel):
-    from_date: datetime
-    to_date: datetime
-
-
-class AIQuery(BaseModel):
-    message: str
-
-
-class AIAction(BaseModel):
-    action: str          # "created" | "updated" | "deleted"
-    event_id: Optional[str] = None
-    event_title: Optional[str] = None
-    message: Optional[str] = None
-
-
-class AIResponse(BaseModel):
-    answer: str
-    actions: list[AIAction] = []
-
-
-class ParseNaturalRequest(BaseModel):
-    text: str
-
-
-class ParsedEventData(BaseModel):
-    title: str | None = None
-    start_time: datetime | None = None
-    end_time: datetime | None = None
-    description: str | None = None
-    location: str | None = None
-    mentioned_names: list[str] = []
-
-
-class ParseNaturalResponse(BaseModel):
-    parsed_event: ParsedEventData
-    contact_ids: list[UUID] = []
-    unresolved_names: list[str] = []
-
-
 class TaskCreate(BaseModel):
     title: str
     notes: Optional[str] = None

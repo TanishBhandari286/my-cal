@@ -24,13 +24,3 @@ export async function logout(): Promise<void> {
   });
   window.location.href = "/login";
 }
-
-export async function getMe(): Promise<{ username: string; token_expires: string } | null> {
-  try {
-    const res = await fetch(`${API_URL}/api/auth/me`, { credentials: "include" });
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
-  }
-}

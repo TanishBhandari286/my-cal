@@ -3,14 +3,11 @@ uvicorn[standard]
 sqlalchemy[asyncio]
 asyncpg
 alembic
-pydantic
-pydantic-settings
+pydantic[email]
 python-dotenv
 openai
 httpx
-fastapi-mail
-python-multipart
 python-dateutil
 pytz
-icalendar
 apscheduler
+cryptography

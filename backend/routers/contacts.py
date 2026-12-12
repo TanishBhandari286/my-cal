@@ -3,11 +3,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from database import get_db
-from models import Contact, Event
-from schemas import ContactCreate, ContactResponse, ContactUpdate, EventResponse
+from models import Contact
+from schemas import ContactCreate, ContactResponse, ContactUpdate
 
 router = APIRouter(prefix="/api/contacts", tags=["contacts"])
 
@@ -29,17 +28,6 @@ async def create_contact(body: ContactCreate, db: AsyncSession = Depends(get_db)
 async def list_contacts(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Contact).order_by(Contact.name))
     return result.scalars().all()
-
-
-@router.get("/{contact_id}", response_model=ContactResponse)
-async def get_contact(contact_id: UUID, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Contact).options(selectinload(Contact.events)).where(Contact.id == contact_id)
-    )
-    contact = result.scalar_one_or_none()
-    if not contact:
-        raise HTTPException(status_code=404, detail="Contact not found")
-    return contact
 
 
 @router.put("/{contact_id}", response_model=ContactResponse)

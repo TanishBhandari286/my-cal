@@ -2,8 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-@import "react-big-calendar/lib/css/react-big-calendar.css";
-
 :root {
   /* ── Neutral dark palette (planner style) ── */
   --bg-sidebar:    #08090a;
@@ -27,19 +25,14 @@
   --accent-green:     #4cc38a;
   --accent-red:       #ef5f6b;
   --accent-orange:    #f2a93b;
-  --accent-pink:      #e879a6;
-  --accent-yellow:    #f2c14b;
 
   --gradient-primary: linear-gradient(135deg, #4a9eff 0%, #4a9eff 100%);
-  --gradient-glow:    none;
-  --gradient-bg:      none;
 
   /* Text */
   --text-primary:   #e6e6e6;
   --text-secondary: #c4c4c8;
   --text-muted:     #8b8b91;
   --text-dim:       #5d5d63;
-  --text-yellow:    #f2c14b;
 
   --modal: 0 20px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.05);
 
@@ -68,290 +61,32 @@ h1, h2, h3, h4 { font-family: 'Nunito Sans', Avenir, sans-serif; letter-spacing:
   border: 1px solid var(--border);
 }
 
-.glass-dark {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-}
-
-/* ── Sidebar transition ── */
-.sidebar-enter {
-  width: var(--sidebar-collapsed);
-  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.sidebar-expanded { width: var(--sidebar-expanded); }
-
-/* ── Gradient text ── */
-.gradient-text {
-  background: var(--gradient-primary);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* ── Glow effects ── */
-.glow-primary { box-shadow: none; }
-.glow-hover:hover {
-  box-shadow: none;
-  transition: box-shadow 0.2s ease;
-}
-
-/* ═══════════════════════════════════════════════════════
-   react-big-calendar — Black & White theme
-═══════════════════════════════════════════════════════ */
-
-.rbc-calendar {
-  background: var(--bg-base);
-  color: var(--text-secondary);
-  font-family: 'Nunito Sans', Avenir, sans-serif;
-  font-size: 14px;
-}
-
-.rbc-toolbar { display: none; }
-
-/* Month view container */
-.rbc-month-view {
-  background: var(--bg-base);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.rbc-month-row {
-  border-color: var(--border-subtle);
-  min-height: 110px;
-}
-
-.rbc-day-bg {
-  border-color: var(--border-subtle);
-  cursor: pointer;
-  transition: background 0.12s ease;
-}
-
-.rbc-day-bg + .rbc-day-bg {
-  border-left: 1px solid var(--border-subtle);
-}
-
-.rbc-day-bg:hover {
-  background: rgba(255, 255, 255, 0.02) !important;
-}
-
-/* Kill react-big-calendar's default light borders everywhere */
-.rbc-month-row + .rbc-month-row,
-.rbc-time-view,
-.rbc-time-header,
-.rbc-time-header-content,
-.rbc-time-content,
-.rbc-time-content > * + * > *,
-.rbc-timeslot-group,
-.rbc-day-slot .rbc-time-slot,
-.rbc-time-header.rbc-overflowing,
-.rbc-agenda-view table.rbc-agenda-table,
-.rbc-agenda-view table.rbc-agenda-table tbody > tr > td + td,
-.rbc-agenda-view table.rbc-agenda-table thead > tr > th {
-  border-color: var(--border-subtle) !important;
-}
-.rbc-month-row + .rbc-month-row { border-top: 1px solid var(--border-subtle) !important; }
-.rbc-time-view { background: var(--bg-base); border-radius: 8px; }
-.rbc-time-header-content { border-left: 1px solid var(--border-subtle) !important; }
-.rbc-time-gutter .rbc-timeslot-group { color: var(--text-dim); }
-.rbc-current-time-indicator { background-color: var(--accent-red); height: 2px; }
-.rbc-today { background: rgba(74,158,255,0.05) !important; }
-
-/* Day-of-week header row */
-.rbc-header {
-  background: var(--bg-surface);
-  color: var(--text-dim);
-  text-transform: uppercase;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  padding: 14px 4px;
-  border-bottom: 1px solid var(--border-subtle);
-  border-left: none !important;
-}
-
-/* Off-month days */
-.rbc-off-range-bg { background: rgba(0,0,0,0.3); }
-
-/* Today highlight */
-.rbc-today { background: rgba(74,158,255,0.06) !important; }
-
-/* Date numbers */
-.rbc-date-cell {
-  text-align: right;
-  padding: 7px 10px 2px;
-  font-size: 13px;
-  color: var(--text-dim);
-  cursor: pointer;
-  user-select: none;
-}
-
-.rbc-date-cell > a {
-  color: inherit;
-  text-decoration: none;
-  pointer-events: none;
-}
-
-/* Today's date number badge */
-.rbc-date-cell.rbc-now > a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  background: #4a9eff;
-  color: #fff;
-  border-radius: 50%;
-  font-weight: 700;
-  font-size: 13px;
-}
-
-/* ── Events on month grid ── */
-.rbc-event {
-  background: #4a9eff !important;
-  border: none !important;
-  border-radius: 3px !important;
-  color: #fff !important;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 2px 7px;
-  cursor: pointer;
-  transition: filter 0.15s ease, transform 0.1s ease;
-}
-
-.rbc-event:hover {
-  filter: brightness(1.2);
-}
-
-.rbc-event.rbc-selected {
-  outline: 2px solid rgba(255,255,255,0.5);
-  outline-offset: 1px;
-  filter: brightness(1.15);
-}
-
-.rbc-show-more {
-  color: var(--accent-cyan) !important;
-  font-size: 11px;
-  font-weight: 600;
-  background: none !important;
-  padding: 1px 6px;
-  transition: opacity 0.15s;
-}
-.rbc-show-more:hover { opacity: 0.8; text-decoration: underline; }
-
 /* ── Scrollbar ── */
 ::-webkit-scrollbar { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--border-bright); }
 
-/* ═══════════════════════════════════════════════════════
-   Keyframe animations
-═══════════════════════════════════════════════════════ */
+/* ── Keyframe animations ── */
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+
 @keyframes fadeInScale {
   from { opacity: 0; transform: scale(0.95) translateY(10px); }
   to   { opacity: 1; transform: scale(1) translateY(0); }
 }
-@keyframes slideInLeft {
-  from { opacity: 0; transform: translateX(-20px); }
-  to   { opacity: 1; transform: translateX(0); }
-}
-@keyframes slideInRight {
-  from { opacity: 0; transform: translateX(20px); }
-  to   { opacity: 1; transform: translateX(0); }
-}
-@keyframes floatUp {
-  0%, 100% { transform: translateY(0px); }
-  50%       { transform: translateY(-10px); }
-}
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 20px rgba(74,158,255,0.4); }
-  50%       { box-shadow: 0 0 50px rgba(74,158,255,0.7); }
-}
-@keyframes shimmer {
-  0%   { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-@keyframes dot-pulse {
-  0%, 80%, 100% { transform: scale(0); opacity: 0.4; }
-  40%            { transform: scale(1); opacity: 1; }
-}
-@keyframes spin-slow {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
-}
-@keyframes orb-float {
-  0%, 100% { transform: translateY(0) scale(1); }
-  33%       { transform: translateY(-30px) scale(1.05); }
-  66%       { transform: translateY(15px) scale(0.97); }
-}
+
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
   10%, 30%, 50%, 70%, 90% { transform: translateX(-4px); }
   20%, 40%, 60%, 80%      { transform: translateX(4px); }
 }
-@keyframes ai-gradient-shift {
-  0%   { background-position: 0% 50%; }
-  50%  { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-@keyframes typing-blink {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0; }
-}
 
 .animate-fade-in        { animation: fadeIn 0.25s ease-out; }
 .animate-fade-in-scale  { animation: fadeInScale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
-.animate-slide-left     { animation: slideInLeft 0.3s ease-out; }
-.animate-slide-right    { animation: slideInRight 0.3s ease-out; }
-.animate-float          { animation: floatUp 4s ease-in-out infinite; }
-.animate-pulse-glow     { animation: pulse-glow 2.5s ease-in-out infinite; }
-.animate-spin-slow      { animation: spin-slow 8s linear infinite; }
-.animate-orb            { animation: orb-float 8s ease-in-out infinite; }
 .animate-shake          { animation: shake 0.4s ease-in-out; }
-
-/* AI gradient text animation */
-.animate-ai-gradient {
-  background: linear-gradient(135deg, #4a9eff, #9a7cf5, #4fb3d9, #4a9eff);
-  background-size: 300% 300%;
-  animation: ai-gradient-shift 4s ease infinite;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* Dot pulse loader */
-.dot-pulse {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent-purple);
-  animation: dot-pulse 1.4s infinite ease-in-out both;
-  margin: 0 2px;
-}
-.dot-pulse:nth-child(1) { animation-delay: -0.32s; }
-.dot-pulse:nth-child(2) { animation-delay: -0.16s; }
-.dot-pulse:nth-child(3) { animation-delay: 0s; }
-
-/* ── Form inputs ── */
-.input-glass {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--text-primary);
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-.input-glass:focus {
-  outline: none;
-  border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px rgba(74,158,255,0.15);
-}
-.input-glass::placeholder { color: var(--text-dim); }
 
 /* ── Buttons ── */
 .btn-primary {
@@ -382,56 +117,6 @@ h1, h2, h3, h4 { font-family: 'Nunito Sans', Avenir, sans-serif; letter-spacing:
   border-color: var(--border-bright);
   color: var(--text-primary);
 }
-
-/* ── DnD overrides (month) ── */
-.rbc-addons-dnd .rbc-event {
-  transition: filter 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
-}
-.rbc-addons-dnd .rbc-addons-dnd-dragging {
-  opacity: 0.55;
-  filter: brightness(1.2);
-  cursor: grabbing;
-}
-
-/* ── Tooltip ── */
-.tooltip { position: relative; }
-.tooltip::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: calc(100% + 10px);
-  top: 50%;
-  transform: translateY(-50%);
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  color: var(--text-primary);
-  font-size: 12px;
-  white-space: nowrap;
-  padding: 5px 10px;
-  border-radius: 6px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-  z-index: 100;
-}
-.tooltip:hover::after { opacity: 1; }
-
-/* ── Login page ── */
-.login-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(60px);
-  pointer-events: none;
-}
-
-/* ── AI chat textarea placeholder ── */
-.ai-input::placeholder { color: #444; }
-
-/* ── AI chat — shimmer border on focus ── */
-.ai-input-wrap:focus-within {
-  border-color: rgba(74,158,255,0.5) !important;
-  box-shadow: 0 0 0 3px rgba(74,158,255,0.08) !important;
-}
-
 
 /* ── Login intro ───────────────────────────────────────────────────────── */
 @keyframes dock-bounce {

@@ -120,7 +120,6 @@ def send_invite_email(to_email: str, subject: str, message: str, topic: str, sta
 
 def send_event_email(
     to_email: str,
-    to_name: str,
     title: str,
     start_time,
     end_time,

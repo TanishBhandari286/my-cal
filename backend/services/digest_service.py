@@ -16,8 +16,6 @@ from services.email_service import email_configured, send_email
 
 IST = pytz.timezone("Asia/Kolkata")
 
-PRIORITY_LABELS = {3: "High", 2: "Medium", 1: "Low"}
-PRIORITY_COLORS = {3: "#f7768e", 2: "#e0af68", 1: "#7aa2f7"}
 
 
 def _get_day_range():
@@ -57,20 +55,6 @@ def _occurrences_today(events: List[Event], day_start: datetime, day_end: dateti
 
     items.sort(key=lambda i: i["start"])
     return items
-
-
-def _section(title: str, body: str) -> str:
-    return f"""
-        <tr>
-            <td style="padding:16px 24px;border-top:1px solid #2a2d5a">
-                <h3 style="color:#e0af68;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 8px 0">{title}</h3>
-                {body}
-            </td>
-        </tr>"""
-
-
-def _empty(text: str) -> str:
-    return f'<p style="color:#a9b1d6;font-size:13px;margin:4px 0">{text}</p>'
 
 
 def _build_digest_html(occurrences: list[dict], overdue: List[Task], due_today: List[Task], undated_count: int) -> str:

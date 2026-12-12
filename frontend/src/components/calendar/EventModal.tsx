@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Trash2, Search, Repeat, MapPin, Link, Clock, Users, Palette, ChevronDown } from "lucide-react";
+import { X, Trash2, Search, Repeat, MapPin, Link, Clock, Users, Palette } from "lucide-react";
 
 import {
   createEvent, updateEvent, rescheduleEvent, deleteEvent,
-  getContacts, type ParsedEventResult,
+  getContacts,
 } from "../../lib/api";
 import { toISTISOString } from "../../lib/utils";
 import { useToast } from "../Toaster";
@@ -16,13 +16,13 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 function buildRRule(
   freq: string,
   bydays: number[],
-  endDate: string | null,
   count: number | null
 ): string | undefined {
   if (freq === "none") return undefined;
   const parts = [`FREQ=${freq.toUpperCase()}`];
   if (bydays.length > 0)
     parts.push(`BYDAY=${bydays.map((d) => DAYS[d].slice(0, 2).toUpperCase()).join(",")}`);
+  if (count && count > 0) parts.push(`COUNT=${count}`);
   return parts.join(";");
 }
 
@@ -42,7 +42,6 @@ function parseRRule(rule: string | undefined | null): { freq: string; bydays: nu
 
 interface Props {
   event?: Event;
-  quickAdd?: ParsedEventResult;
   defaultStart?: Date;
   defaultEnd?: Date;
   onClose: () => void;
@@ -88,7 +87,7 @@ function Field({ label, icon: Icon, children }: {
 }
 
 export default function EventModal({
-  event, quickAdd, defaultStart, defaultEnd, onClose, onSaved,
+  event, defaultStart, defaultEnd, onClose, onSaved,
 }: Props) {
   const isEdit = !!event;
   const { toast } = useToast();
@@ -97,7 +96,6 @@ export default function EventModal({
   // Determine initial start/end
   const getInitialStart = () => {
     if (event) return toLocalISO(event.start_time);
-    if (quickAdd?.parsed_event?.start_time) return toLocalISO(quickAdd.parsed_event.start_time);
     if (defaultStart) return toLocalISO(defaultStart);
     // Default to next round hour
     const d = new Date();
@@ -107,7 +105,6 @@ export default function EventModal({
   };
   const getInitialEnd = () => {
     if (event) return toLocalISO(event.end_time);
-    if (quickAdd?.parsed_event?.end_time) return toLocalISO(quickAdd.parsed_event.end_time);
     if (defaultEnd) return toLocalISO(defaultEnd);
     const d = new Date();
     d.setMinutes(0, 0, 0);
@@ -116,11 +113,11 @@ export default function EventModal({
   };
 
   const [tab, setTab] = useState<Tab>("details");
-  const [title, setTitle] = useState(event?.title || quickAdd?.parsed_event?.title || "");
-  const [description, setDescription] = useState(event?.description || quickAdd?.parsed_event?.description || "");
+  const [title, setTitle] = useState(event?.title || "");
+  const [description, setDescription] = useState(event?.description || "");
   const [startTime, setStartTime] = useState(getInitialStart());
   const [endTime, setEndTime] = useState(getInitialEnd());
-  const [location, setLocation] = useState(event?.location || quickAdd?.parsed_event?.location || "");
+  const [location, setLocation] = useState(event?.location || "");
   const [meetLink, setMeetLink] = useState(event?.meet_link || "");
   const [color, setColor] = useState(event?.color || "#4a9eff");
   const [repeats, setRepeats] = useState(parsed.freq !== "none");
@@ -130,9 +127,8 @@ export default function EventModal({
   const [repeatCount, setRepeatCount] = useState<number | null>(null);
   const [repeatEndType, setRepeatEndType] = useState<"never" | "date" | "count">("never");
   const [selectedContactIds, setSelectedContactIds] = useState<string[]>(
-    quickAdd?.contact_ids || event?.contacts?.map((c) => c.id) || []
+    event?.contacts?.map((c) => c.id) || []
   );
-  const [unresolvedNames] = useState<string[]>(quickAdd?.unresolved_names || []);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [saving, setSaving] = useState(false);
@@ -191,7 +187,6 @@ export default function EventModal({
       if (repeats) {
         recurrenceRule = buildRRule(
           repeatFreq, repeatDays,
-          repeatEndType === "date" ? repeatEndDate : null,
           repeatEndType === "count" ? repeatCount : null
         );
         if (repeatEndType === "date" && repeatEndDate) {
@@ -302,20 +297,6 @@ export default function EventModal({
             <X size={18} />
           </button>
         </div>
-
-        {/* ── Unresolved names warning ── */}
-        {unresolvedNames.length > 0 && (
-          <div
-            className="mx-6 mt-4 px-4 py-3 rounded-xl text-sm animate-fade-in"
-            style={{
-              background: "rgba(251,191,36,0.08)",
-              border: "1px solid rgba(251,191,36,0.25)",
-              color: "var(--text-yellow)",
-            }}
-          >
-            ⚠ Could not find: {unresolvedNames.join(", ")} — add them in Contacts first
-          </div>
-        )}
 
         {/* ── Tabs ── */}
         <div
