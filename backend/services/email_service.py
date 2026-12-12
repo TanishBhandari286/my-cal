@@ -77,6 +77,47 @@ def send_email(to_email: str, subject: str, html_body: str) -> bool:
         return False
 
 
+def join_block(T) -> str:
+    """The "Join now" button (accent colour) plus the plain link as a fallback. Always the permanent Meet link."""
+    link = T.meet_link()
+    return (
+        f'<tr><td style="padding:24px 28px 0">{T.button("Join now", link)}'
+        f'<div style="padding-top:14px;font-size:13px;color:{T.DIM}">Or open this link: '
+        f'<a href="{escape(link, quote=True)}" style="color:{T.MUTED}">{escape(link)}</a></div></td></tr>'
+    )
+
+
+def send_invite_email(to_email: str, subject: str, message: str, topic: str, start_time, end_time, sender: str | None = None) -> bool:
+    """A personal invitation: the subject and message were written for this person, plus When and Join now."""
+    from services import email_templates as T
+
+    sender = sender or T.display_name()
+    start_text, end_text = _format_datetime(start_time), _format_datetime(end_time)
+    same_day = start_text.split(" at ")[0] == end_text.split(" at ")[0] and " at " in end_text
+    when_text = f"{start_text} to {end_text.split(' at ', 1)[1]}" if same_day else f"{start_text} to {end_text}"
+
+    msg_card = (
+        f'<tr><td style="padding:22px 28px 0">{T.paragraphs(message)}</td></tr>'
+    )
+    when = T.section(
+        "When",
+        T.row(
+            f'<td style="padding:16px 18px;border-left:3px solid #4a9eff">'
+            f'<div style="font-size:15px;font-weight:600;color:{T.TEXT}">{escape(when_text)}</div>'
+            f'<div style="font-size:13px;font-weight:600;color:{T.MUTED};padding-top:4px">{escape(topic)}</div></td>'
+        ),
+    )
+    html_body = T.shell(
+        preheader=f"{topic}: {start_text}",
+        title=topic,
+        subtitle="You're invited",
+        body=msg_card + when + join_block(T),
+        footer=f"Sent on behalf of {escape(sender)}.",
+        sender=sender,
+    )
+    return send_email(to_email, subject, html_body)
+
+
 def send_event_email(
     to_email: str,
     to_name: str,
@@ -89,6 +130,7 @@ def send_event_email(
     """Send an event invitation email to a contact."""
     from services import email_templates as T
 
+    sender = T.display_name()
     start_text, end_text = _format_datetime(start_time), _format_datetime(end_time)
     # same day: "Monday, 14 December 2026 at 11:00 AM IST to 12:00 PM IST", not the date twice
     same_day = start_text.split(" at ")[0] == end_text.split(" at ")[0] and " at " in end_text
@@ -104,15 +146,15 @@ def send_event_email(
             f'<div style="font-size:14px;line-height:21px;color:{T.TEXT};padding-top:4px">{escape(description)}</div></td>'
         )
     body = T.section("Event", rows)
-    if meet_link:
-        body += f'<tr><td style="padding:24px 28px 0">{T.button("Join the meeting", meet_link)}</td></tr>'
+    body += join_block(T)
 
     html_body = T.shell(
         preheader=f"{title}: {_format_datetime(start_time)}",
         title=title,
         subtitle="You're invited",
         body=body,
-        footer="You've been invited by Tanish.",
+        footer=f"You've been invited by {escape(sender)}.",
+        sender=sender,
     )
 
     send_email(to_email, f"Event Invitation: {title}", html_body)

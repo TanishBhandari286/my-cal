@@ -144,6 +144,7 @@ def _build_digest_html(occurrences: list[dict], overdue: List[Task], due_today: 
         subtitle=f"{day_start.strftime('%A, %d %B')}  ·  {summary}",
         body="".join(sections) + cta,
         footer="Sent every morning by your planner.",
+        sender=T.display_name(),
     )
 
 

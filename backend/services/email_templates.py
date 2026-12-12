@@ -27,6 +27,33 @@ def app_url(path: str = "") -> str:
     return os.getenv("FRONTEND_URL", "https://cal.kubeman.in").rstrip("/") + path
 
 
+def display_name(username: str | None = None) -> str:
+    """Who the mail is from: DISPLAY_NAME if set, else the signed-in (or admin) username, capitalised."""
+    explicit = (os.getenv("DISPLAY_NAME") or "").strip()
+    if explicit:
+        return explicit
+    raw = (username or os.getenv("ADMIN_USERNAME") or "").strip()
+    return raw[:1].upper() + raw[1:] if raw else "Your planner"
+
+
+def brand(sender: str | None = None) -> str:
+    return f"{sender}'s Planner" if sender else "Planner"
+
+
+def meet_link() -> str:
+    """The one permanent meeting link every invitation uses."""
+    return os.getenv("MEET_LINK") or "https://meet.google.com/kbx-xtaa-ijn"
+
+
+def paragraphs(text: str) -> str:
+    """Plain text with blank-line paragraphs and single line breaks -> email-safe HTML."""
+    blocks = [b.strip() for b in text.replace("\r\n", "\n").split("\n\n") if b.strip()]
+    return "".join(
+        f'<p style="margin:0 0 14px;font-size:15px;line-height:23px;color:{TEXT}">{escape(b).replace(chr(10), "<br>")}</p>'
+        for b in blocks
+    )
+
+
 def fmt_estimate(minutes) -> str:
     """90 -> '1:30', like the app's duration pills."""
     if not minutes:
@@ -85,9 +112,10 @@ def button(label: str, href: str) -> str:
     )
 
 
-def shell(*, preheader: str, title: str, subtitle: str, body: str, footer: str) -> str:
+def shell(*, preheader: str, title: str, subtitle: str, body: str, footer: str, sender: str | None = None) -> str:
     """The frame every email shares: logo bar, big title, body sections, footer."""
     logo = app_url("/logo.png")
+    mark = escape(app_url("/email-watermark.png"), quote=True)
     return f"""\
 <!DOCTYPE html>
 <html lang="en">
@@ -106,11 +134,11 @@ def shell(*, preheader: str, title: str, subtitle: str, body: str, footer: str) 
     <tr><td style="padding:0 4px 16px">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
         <td style="padding-right:10px"><img src="{escape(logo, quote=True)}" width="28" height="28" alt="" style="display:block;border:0;border-radius:7px"></td>
-        <td style="font-family:{FONT};font-size:15px;font-weight:700;color:{TEXT}">Tanish&#39;s Planner</td>
+        <td style="font-family:{FONT};font-size:15px;font-weight:700;color:{TEXT}">{escape(brand(sender))}</td>
       </tr></table>
     </td></tr>
     <tr><td>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="{CARD}" style="background-color:{CARD};border-radius:8px;border:1px solid {LINE}">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="{CARD}" background="{mark}" style="background-color:{CARD};background-image:url('{mark}');background-repeat:no-repeat;background-position:right bottom;background-size:140px 140px;border-radius:8px;border:1px solid {LINE}">
         <tr><td style="padding:30px 28px 4px">
           <div style="font-family:{FONT};font-size:26px;line-height:32px;font-weight:700;color:{TEXT}">{escape(title)}</div>
           <div style="font-family:{FONT};font-size:14px;font-weight:600;color:{MUTED};padding-top:4px">{escape(subtitle)}</div>

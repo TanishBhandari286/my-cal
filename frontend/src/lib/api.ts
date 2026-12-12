@@ -305,3 +305,38 @@ export async function applyPlan(body: {
   const { data } = await client.post<{ updated: number }>("/api/plan/apply", body);
   return data;
 }
+
+// ── Chat assistant & invitations ────────────────────────────────────────────
+
+export interface InviteDraft {
+  contact_id: string;
+  contact_name: string;
+  contact_email: string;
+  topic: string;
+  start: string; // YYYY-MM-DDTHH:MM, IST
+  end: string;
+  subject: string;
+  body: string;
+  meet_link: string;
+}
+
+export interface AssistantReply {
+  type: "reply" | "invite_draft";
+  text: string;
+  draft?: InviteDraft;
+}
+
+export async function assistantStatus(): Promise<{ configured: boolean; meet_link: string }> {
+  const { data } = await client.get<{ configured: boolean; meet_link: string }>("/api/assistant/status");
+  return data;
+}
+
+export async function assistantChat(messages: { role: "user" | "assistant"; content: string }[]): Promise<AssistantReply> {
+  const { data } = await client.post<AssistantReply>("/api/assistant/chat", { messages }, { timeout: 90000 });
+  return data;
+}
+
+export async function sendInvite(d: Pick<InviteDraft, "contact_id" | "topic" | "start" | "end" | "subject" | "body">): Promise<{ event_id: string; sent_to: string }> {
+  const { data } = await client.post<{ event_id: string; sent_to: string }>("/api/assistant/invites", d, { timeout: 60000 });
+  return data;
+}

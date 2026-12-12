@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Home, CalendarDays, Target, LayoutGrid, LogOut, Timer, Archive, Sunrise, BookOpen, ClipboardList, Check,
+  Home, CalendarDays, Target, LayoutGrid, LogOut, Timer, Archive, Sunrise, BookOpen, ClipboardList, Check, Users,
   PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import { useSidebar } from "./SidebarContext";
@@ -136,7 +136,7 @@ export default function Sidebar({ overlay = false, onClose }: { overlay?: boolea
           {section("Weekly rituals")}
           <div className="space-y-0.5">{weekly.map((m) => item(m.href, m.label, m.icon))}</div>
 
-          <div className="mt-5 space-y-0.5">{item("/backlog", "Backlog", Archive)}</div>
+          <div className="mt-5 space-y-0.5">{item("/backlog", "Backlog", Archive)}{item("/contacts", "Contacts", Users)}</div>
         </nav>
 
         {!overlay && (

@@ -11,6 +11,7 @@ const bricolage = Bricolage_Grotesque({ subsets: ["latin"], weight: ["600", "700
 import Sidebar from "../components/layout/Sidebar";
 import { SidebarProvider, useSidebar } from "../components/layout/SidebarContext";
 import { Toaster } from "../components/Toaster";
+import ChatWidget from "../components/chat/ChatWidget";
 import { getEvents } from "../lib/api";
 
 const IST = "Asia/Kolkata";
@@ -91,8 +92,17 @@ function AppShell({ children }: { children: React.ReactNode }) {
   // Focus is a full-bleed page; its own » button opens the sidebar as an overlay.
   const isFocus = pathname.startsWith("/focus");
 
-  if (isAuthPage || isFocus) {
+  if (isAuthPage) {
     return <>{children}</>;
+  }
+
+  if (isFocus) {
+    return (
+      <>
+        {children}
+        <ChatWidget />
+      </>
+    );
   }
 
   return (
@@ -118,6 +128,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </div>
       </main>
+      <ChatWidget />
     </>
   );
 }
