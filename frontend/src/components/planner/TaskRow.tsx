@@ -10,7 +10,17 @@ export interface TaskActions {
   onDelete: (t: Task) => void;
   onPriority: (t: Task) => void;
   onEstimate: (t: Task) => void;
+  onBacklog?: (t: Task) => void;
   onOpen?: (t: Task) => void;
+}
+
+export interface DragProps {
+  dragging?: boolean;
+  dropTarget?: "above" | "below" | null;
+  onDragStart?: (e: React.DragEvent) => void;
+  onDragOver?: (e: React.DragEvent) => void;
+  onDrop?: (e: React.DragEvent) => void;
+  onDragEnd?: () => void;
 }
 
 export function TaskRow({
@@ -22,12 +32,32 @@ export function TaskRow({
   onDelete,
   onPriority,
   onEstimate,
+  onBacklog,
   onOpen,
-}: TaskActions & { task: Task; date: string; startMin?: number; showTime?: boolean }) {
+  dragging,
+  dropTarget,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
+}: TaskActions & DragProps & { task: Task; date: string; startMin?: number; showTime?: boolean }) {
   const done = !!task.completed_at;
   const overdue = !done && !!task.due_date && task.due_date < date;
   return (
-    <div className="group relative flex items-center">
+    <div
+      className="group relative flex items-center"
+      draggable={!!onDragStart}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}
+      style={{
+        opacity: dragging ? 0.4 : 1,
+        boxShadow:
+          dropTarget === "above" ? "0 -2px 0 0 #f2a93b" : dropTarget === "below" ? "0 2px 0 0 #f2a93b" : undefined,
+        cursor: onDragStart ? "grab" : undefined,
+      }}
+    >
       {/* start-time gutter */}
       {showTime && (
         <span className="absolute -left-[56px] w-10 text-right text-[10px] font-semibold text-text-dim select-none hidden xl:block">
@@ -77,6 +107,18 @@ export function TaskRow({
             style={{ background: "#3c3457", color: "#a382ff" }}
           >
             Priority
+          </button>
+        )}
+
+        {!done && onBacklog && (
+          <button
+            onClick={() => onBacklog(task)}
+            aria-label="Move to backlog"
+            title="Move to backlog"
+            className="h-4 px-2 rounded-full text-[10px] font-semibold transition-opacity opacity-0 group-hover:opacity-100"
+            style={{ background: "#2a2a2d", color: "#a0a0a0" }}
+          >
+            Backlog
           </button>
         )}
 

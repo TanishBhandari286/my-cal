@@ -4,8 +4,8 @@ from uuid import UUID
 
 import pytz
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
-from sqlalchemy import select
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import get_current_user
@@ -29,7 +29,9 @@ class ChatRequest(BaseModel):
 
 
 class InviteRequest(BaseModel):
-    contact_id: UUID
+    contact_id: UUID | None = None  # a saved contact, or leave out and give contact_email
+    contact_name: str = Field(default="", max_length=80)
+    contact_email: EmailStr | None = None
     topic: str = Field(min_length=1, max_length=120)
     start: str  # YYYY-MM-DDTHH:MM, IST
     end: str
@@ -57,9 +59,21 @@ async def send_invite(body: InviteRequest, db: AsyncSession = Depends(get_db), u
     """Send the reviewed invitation and put it on the calendar. Only called after the user presses Send."""
     if not email_configured():
         raise HTTPException(status_code=503, detail="Email isn't configured yet, so the invite can't be sent.")
-    contact = (await db.execute(select(Contact).where(Contact.id == body.contact_id))).scalar_one_or_none()
-    if not contact:
-        raise HTTPException(status_code=404, detail="That contact no longer exists.")
+    contact = None
+    if body.contact_id:
+        contact = (await db.execute(select(Contact).where(Contact.id == body.contact_id))).scalar_one_or_none()
+        if not contact:
+            raise HTTPException(status_code=404, detail="That contact no longer exists.")
+    elif body.contact_email:
+        email = str(body.contact_email).lower()
+        contact = (await db.execute(select(Contact).where(func.lower(Contact.email) == email))).scalar_one_or_none()
+        if not contact:
+            # an address typed straight into the chat: keep it as a contact for next time
+            contact = Contact(name=body.contact_name.strip() or email.split("@")[0].capitalize(), email=email)
+            db.add(contact)
+            await db.flush()
+    else:
+        raise HTTPException(status_code=422, detail="Who should the invite go to?")
 
     start, end = svc._parse_start(body.start), svc._parse_start(body.end)
     if start is None or end is None or end <= start:

@@ -233,7 +233,7 @@ export async function applyPlan(body: {
 // ── Chat assistant & invitations ────────────────────────────────────────────
 
 export interface InviteDraft {
-  contact_id: string;
+  contact_id: string | null; // null when the address was typed straight into the chat
   contact_name: string;
   contact_email: string;
   topic: string;
@@ -260,7 +260,7 @@ export async function assistantChat(messages: { role: "user" | "assistant"; cont
   return data;
 }
 
-export async function sendInvite(d: Pick<InviteDraft, "contact_id" | "topic" | "start" | "end" | "subject" | "body">): Promise<{ event_id: string; sent_to: string }> {
+export async function sendInvite(d: Pick<InviteDraft, "contact_id" | "contact_name" | "contact_email" | "topic" | "start" | "end" | "subject" | "body">): Promise<{ event_id: string; sent_to: string }> {
   const { data } = await client.post<{ event_id: string; sent_to: string }>("/api/assistant/invites", d, { timeout: 60000 });
   return data;
 }

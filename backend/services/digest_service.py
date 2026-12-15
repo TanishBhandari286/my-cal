@@ -57,7 +57,7 @@ def _occurrences_today(events: List[Event], day_start: datetime, day_end: dateti
     return items
 
 
-def _build_digest_html(occurrences: list[dict], overdue: List[Task], due_today: List[Task], undated_count: int) -> str:
+def _build_digest_html(occurrences: list[dict], overdue: List[Task], due_today: List[Task], backlog: List[Task]) -> str:
     """The daily digest, in the app's look (see services/email_templates.py)."""
     from services import email_templates as T
 
@@ -104,6 +104,13 @@ def _build_digest_html(occurrences: list[dict], overdue: List[Task], due_today: 
         sections.append(T.section("Overdue", task_rows(overdue, True)))
     sections.append(T.section("Today", task_rows(due_today, False) if due_today else T.empty("Nothing planned for today.")))
 
+    if backlog:
+        shown = backlog[:10]
+        rows = task_rows(shown, False)
+        if len(backlog) > len(shown):
+            rows += T.empty(f"+ {len(backlog) - len(shown)} more in your backlog.")
+        sections.append(T.section("Backlog", rows))
+
     all_tasks = list(overdue) + list(due_today)
     planned = sum(t.estimate_minutes or 0 for t in all_tasks)
     bits = [f"{len(all_tasks)} task{'s' if len(all_tasks) != 1 else ''}"]
@@ -114,11 +121,6 @@ def _build_digest_html(occurrences: list[dict], overdue: List[Task], due_today: 
 
     cta = (
         f'<tr><td style="padding:26px 28px 0">{T.button("Open your day", T.app_url("/today"))}'
-        + (
-            f'<div style="padding-top:14px;font-size:13px;color:{T.DIM}">{undated_count} task{"s" if undated_count != 1 else ""} waiting in your backlog.</div>'
-            if undated_count
-            else ""
-        )
         + "</td></tr>"
     )
 
@@ -169,18 +171,22 @@ async def generate_and_send_daily_digest(session_factory) -> dict:
         tasks = task_result.scalars().all()
 
         undated = (
-            await session.execute(select(Task.id).where(Task.completed_at.is_(None), Task.due_date.is_(None)))
+            await session.execute(
+                select(Task)
+                .where(Task.completed_at.is_(None), Task.due_date.is_(None))
+                .order_by(Task.priority.desc(), Task.created_at.asc())
+            )
         ).scalars().all()
 
     occurrences = _occurrences_today(events, day_start, day_end)
     overdue = [t for t in tasks if t.due_date < today]
     due_today = [t for t in tasks if t.due_date == today]
 
-    html_body = _build_digest_html(occurrences, overdue, due_today, len(undated))
+    html_body = _build_digest_html(occurrences, overdue, due_today, list(undated))
 
     subject = f"Your day ahead — {day_start.strftime('%a %d %b')}"
 
-    counts = {"events_count": len(occurrences), "tasks_count": len(tasks)}
+    counts = {"events_count": len(occurrences), "tasks_count": len(tasks), "backlog_count": len(undated)}
     # send_email is blocking; keep it off the event loop.
     ok = await asyncio.to_thread(send_email, digest_email, subject, html_body)
     if ok:

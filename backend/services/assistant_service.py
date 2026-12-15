@@ -110,6 +110,7 @@ def _parse_start(raw: str) -> datetime | None:
 
 
 # "tomorrow", "tonight", "next week": true when written, wrong when the recipient reads it later
+_EMAIL = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]{2,}$")
 _RELATIVE_DAY = re.compile(r"[,\s]*\b(today|tonight|tomorrow|this (?:morning|afternoon|evening)|next (?:week|month))\b[,]?", re.IGNORECASE)
 
 
@@ -130,9 +131,17 @@ def validate(raw: dict, ctx: dict, sender: str | None = None) -> dict:
         return {"type": "reply", "text": text[:1200]}
 
     by_id = {c["id"]: c for c in ctx["contacts"]}
-    contact = by_id.get(str(raw.get("contact_id", "")))
+    contact = by_id.get(str(raw.get("contact_id") or ""))
     if not contact:
-        return {"type": "reply", "text": "I couldn't find that person in your contacts. Add them on the Contacts page, then ask me again."}
+        email = str(raw.get("email") or "").strip().lower()
+        if not _EMAIL.match(email):
+            return {"type": "reply", "text": "I couldn't find that person in your contacts. Send me their email address, or add them on the Contacts page."}
+        known = next((c for c in ctx["contacts"] if c["email"].lower() == email), None)
+        if known:
+            contact = known
+        else:
+            name = str(raw.get("name") or "").strip()[:80] or re.split(r"[._\-+\d]", email.split("@")[0])[0].capitalize() or "there"
+            contact = {"id": None, "name": name, "email": email}
 
     start = _parse_start(raw.get("start", ""))
     if start is None:

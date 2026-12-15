@@ -29,11 +29,13 @@ def email_configured() -> bool:
     return bool(os.getenv("RESEND_API_KEY") or (os.getenv("SMTP_USER") and os.getenv("SMTP_PASSWORD")))
 
 
-def send_email(to_email: str, subject: str, html_body: str) -> bool:
+def send_email(to_email: str, subject: str, html_body: str, bcc: Optional[str] = None) -> bool:
     """Send an HTML email via Resend (if RESEND_API_KEY is set), else via SMTP.
 
     Blocking; call from a worker thread or BackgroundTasks. Returns True on success.
     """
+    if bcc and bcc.strip().lower() == to_email.strip().lower():
+        bcc = None  # already the recipient
     api_key = os.getenv("RESEND_API_KEY", "")
     if api_key:
         sender = os.getenv("EMAIL_FROM") or RESEND_SANDBOX_FROM
@@ -41,7 +43,7 @@ def send_email(to_email: str, subject: str, html_body: str) -> bool:
             resp = httpx.post(
                 RESEND_URL,
                 headers={"Authorization": f"Bearer {api_key}"},
-                json={"from": sender, "to": [to_email], "subject": subject, "html": html_body},
+                json={"from": sender, "to": [to_email], "subject": subject, "html": html_body, **({"bcc": [bcc]} if bcc else {})},
                 timeout=15,
             )
             if resp.status_code >= 400:
@@ -69,12 +71,17 @@ def send_email(to_email: str, subject: str, html_body: str) -> bool:
         with smtplib.SMTP(os.getenv("SMTP_HOST") or "smtp.gmail.com", int(os.getenv("SMTP_PORT") or "587")) as server:
             server.starttls()
             server.login(smtp_user, smtp_password)
-            server.sendmail(email_from, to_email, msg.as_string())
+            server.sendmail(email_from, [to_email] + ([bcc] if bcc else []), msg.as_string())
         print(f"[EMAIL] Sent '{subject}' to {to_email} via SMTP")
         return True
     except Exception as e:
         print(f"[EMAIL] SMTP send to {to_email} failed: {e}")
         return False
+
+
+def own_copy() -> Optional[str]:
+    """Meeting emails are also sent (bcc) to the planner's owner so they have their own copy."""
+    return os.getenv("DIGEST_EMAIL") or None
 
 
 def join_block(T) -> str:
@@ -115,7 +122,7 @@ def send_invite_email(to_email: str, subject: str, message: str, topic: str, sta
         footer=f"Sent on behalf of {escape(sender)}.",
         sender=sender,
     )
-    return send_email(to_email, subject, html_body)
+    return send_email(to_email, subject, html_body, bcc=own_copy())
 
 
 def send_event_email(
@@ -156,4 +163,4 @@ def send_event_email(
         sender=sender,
     )
 
-    send_email(to_email, f"Event Invitation: {title}", html_body)
+    send_email(to_email, f"Event Invitation: {title}", html_body, bcc=own_copy())

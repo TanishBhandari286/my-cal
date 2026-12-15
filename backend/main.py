@@ -20,18 +20,41 @@ async def lifespan(app: FastAPI):
     scheduler.add_job(
         _send_daily_digest,
         "cron",
-        hour=8,
+        hour=5,
         minute=0,
         id="daily_digest",
         name="Daily digest email",
     )
+    scheduler.add_job(
+        _end_of_day_rollover,
+        "cron",
+        hour=23,
+        minute=59,
+        id="eod_rollover",
+        name="Move unfinished tasks to backlog",
+    )
     scheduler.start()
+    await _catch_up_rollover()
     yield
     scheduler.shutdown()
 
 
+async def _end_of_day_rollover():
+    from services.rollover import move_unfinished_to_backlog
+    await move_unfinished_to_backlog(lambda: async_session(), include_today=True)
+
+
+async def _catch_up_rollover():
+    from services.rollover import move_unfinished_to_backlog
+    try:
+        await move_unfinished_to_backlog(lambda: async_session(), include_today=False)
+    except Exception as e:  # never block startup
+        print(f"[ROLLOVER] catch-up failed: {e}")
+
+
 async def _send_daily_digest():
     from services.digest_service import generate_and_send_daily_digest
+    await _catch_up_rollover()
     await generate_and_send_daily_digest(lambda: async_session())
 
 

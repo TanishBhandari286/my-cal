@@ -48,6 +48,14 @@ export default function ChatWidget() {
     } catch {}
   }, [msgs]);
 
+  // the input grows with what you type (up to a limit) so earlier lines stay visible
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input, open]);
+
   useEffect(() => {
     if (open) {
       bottom.current?.scrollIntoView({ block: "end" });
@@ -131,13 +139,13 @@ export default function ChatWidget() {
             {msgs.map((m) =>
               m.role === "user" ? (
                 <div key={m.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded-[10px] px-3 py-2 text-[14px] text-text-primary whitespace-pre-wrap" style={{ background: "#212123" }}>
+                  <div className="max-w-[85%] rounded-[10px] px-3 py-2 text-[14px] text-text-primary whitespace-pre-wrap break-words" style={{ background: "#212123" }}>
                     {m.text}
                   </div>
                 </div>
               ) : (
                 <div key={m.id} className="text-[14px] leading-relaxed text-text-primary">
-                  <p className="whitespace-pre-wrap">{m.text}</p>
+                  <p className="whitespace-pre-wrap break-words">{m.text}</p>
                   {m.draft && m.state !== "discarded" && (
                     <DraftCard
                       draft={m.draft}
@@ -183,7 +191,7 @@ export default function ChatWidget() {
                 rows={1}
                 placeholder="Describe a task or ask a question"
                 aria-label="Message the assistant"
-                className="flex-1 bg-transparent resize-none text-[14px] text-text-primary placeholder:text-[#5d5d66] focus:outline-none max-h-28"
+                className="flex-1 bg-transparent resize-none text-[14px] text-text-primary placeholder:text-[#5d5d66] focus:outline-none max-h-40 overflow-y-auto"
               />
               <button
                 onClick={ask}
